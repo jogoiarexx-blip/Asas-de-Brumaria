@@ -1,3 +1,4 @@
+import {CoastalLife} from './CoastalLife.js';
 import * as THREE from 'three';
 import { Input } from './Input.js';
 import {CameraOrbit,cameraOffset} from './CameraOrbit.js';
@@ -95,6 +96,7 @@ export class Game {
     this.islandActivities=new IslandActivities(this.savedData?.islandActivities);
     this.dragon=new Dragon(this.scene,this.world);
     this.hero=new Hero(this.scene,this.world,this.dragon);
+    this.coast=new CoastalLife(this,this.savedData?.grottoes);
     this.heroAssetUI=new HeroAssetUI(this.hero);
     this.dragonAssetUI=new DragonAssetUI(this.dragon);
     this.speciesModels=new SpeciesDragonModels(this.dragon,{
@@ -458,6 +460,7 @@ export class Game {
     return Math.hypot(p.x,p.z)<65 && (!this.dragon.riding||!this.dragon.airborne);
   }
   toggleStable(){
+    if(this.coast?.anchor){this.ui.toast('Volte ao exterior com E antes de abrir o estábulo.');return;}
     const open=this.ui.stable.classList.contains('hidden');
     if(open&&this.benchmark.active)this.cancelBenchmark('Teste cancelado ao abrir o estábulo.');
     this.ui.stable.classList.toggle('hidden',!open);
@@ -501,14 +504,14 @@ export class Game {
   }
   saveGame(manual=false){
     if(!this.started&&!manual)return false;
-    const p=this.dragon.group.position,h=this.hero._dismountMotion?.end??this.hero.group.position;
+    const p=this.dragon.group.position,h=this.coast?.anchor??this.hero._dismountMotion?.end??this.hero.group.position;
     const payload={version:1,layoutVersion:3,islandLayoutVersion:2,portalVersion:2,savedAt:new Date().toISOString(),mission:this.missions.snapshot(),progression:this.progression.snapshot(),
-      frontier:this.frontier.snapshot(),
+      frontier:this.frontier.snapshot(),grottoes:[...this.coast.found],
       contracts:this.contracts.snapshot(),weather:this.weather.snapshot(),dayNight:this.dayNight.snapshot(),discoveries:this.discovery.snapshot(),
       wildBonds:this.wildBonds.snapshot(),expedition:this.expedition.snapshot(),islandActivities:this.islandActivities.snapshot(),
       player:{x:p.x,y:p.y,z:p.z,yaw:this.dragon.yaw,health:this.health,energy:this.dragon.energy,mounted:this.dragon.riding,airborne:this.dragon.airborne,heroX:h.x,heroZ:h.z}};
     this.lastSaveOk=this.saveSystem.write(payload);
-    if(manual)this.ui.toast(this.lastSaveOk?'Partida salva neste navegador.':'Não foi possível salvar: armazenamento indisponível.');
+    if(manual)this.ui.toast(this.lastSaveOk?(this.coast.anchor?'Partida salva. A retomada será no ponto de entrada.':'Partida salva neste navegador.'):'Não foi possível salvar: armazenamento indisponível.');
     return this.lastSaveOk;
   }
   restoreSave(data){
@@ -1125,6 +1128,7 @@ export class Game {
     }
   }
   updateCamera(dt){
+    if(this.coast?.boat){this.coast.camera();return;}
     const riding=this.dragon.riding;
     const focus=riding?this.dragon.group.position:this.hero.group.position;
     // Third-person chase: smoothly align to the dragon/hero heading after
@@ -1167,6 +1171,7 @@ export class Game {
     this.camera.fov=THREE.MathUtils.damp(this.camera.fov,fov,3,dt);this.camera.updateProjectionMatrix();
   }
   resetPosition(respawn=false){
+    this.coast?.leave();
     if(this.inMountain){this.inMountain=false;this.expedition.inRegion=false;this.unloadMountain();}
     const x=8,z=7;this.dragon.group.position.set(x,this.world.groundHeightAt(x,z)+2.58,z);
     this.dragon.yaw=-.5;this.dragon.turnAxis=0;this.dragon.speed=0;this.dragon.airborne=false;this.dragon.energy=Math.max(35,this.dragon.energy);
@@ -1226,7 +1231,7 @@ export class Game {
     // AI, physics and saves during the brief measurement, preventing scene
     // changes or in-game damage from invalidating the comparison.
     if(this.started){
-      if(this.input.consume('b'))this.toggleBenchmark();
+      if(this.input.consume('b')&&!this.coast.anchor)this.toggleBenchmark();
       if(this.benchmark.active){
         if(this.input.consume('f3'))this.toggleDiagnostics();
         if(this.input.consume('g'))this.cycleGraphics();
@@ -1246,6 +1251,7 @@ export class Game {
       }
       this.input.clearActions();
       // Modo foto: mundo congelado, só a câmera orbita (arrastar / roda / analógico D).
+      if(this.coast.room){this.coast.room.render(this.renderer,this.camera.aspect);return;}
       if(this.photoMode){
         const look=this.input.lookAxis;
         if(look&&(Math.abs(look.x)>.06||Math.abs(look.y)>.06))this.cameraOrbit.drag(look.x*210*dt,look.y*150*dt);
@@ -1307,6 +1313,11 @@ export class Game {
       } else {
       // Gameplay clock, AI, world, weather and daily contract rollovers must
       // not advance behind the stable. Only its isolated 3D preview updates.
+      if(this.coast.room){
+        if(this.input.consume('e'))this.coast.interact();
+        else if(this.input.consume('r'))this.resetPosition();
+        else{this.coast.visit(dt);return;}
+      }
       this.elapsed+=dt;
       this.world.update(dt,this.elapsed);
       this.landmarks.update(this.elapsed,this.discovery);
@@ -1319,7 +1330,8 @@ export class Game {
       }
       const weatherChanged=this.weather.update(dt,this.elapsed,focus,this.dayNight.state.phase);
       if(weatherChanged)this.ui.toast(`Clima mudou: ${this.weather.mode.label}`,4);
-      if(this.input.consume('e')){if(this.ui.dialogueOpen)this.ui.hideDialogue();else if(!this.interactVillager()&&!this.interactWildDragon()&&!this.tryIslandActivity())this.mountOrDismount();}
+      if(this.input.consume('e')){if(this.ui.dialogueOpen)this.ui.hideDialogue();else if(!this.coast.interact()&&!this.interactVillager()&&!this.interactWildDragon()&&!this.tryIslandActivity())this.mountOrDismount();}
+      if(this.coast.room){this.coast.visit(0);return;}
       if(!this.ui.dialogueOpen&&(this.input.consume('h')||
         (pulseChord&&(this.input.consume('t')||this.input.consume('f')))))this.castPulse();
       if(!pulseChord&&!this.ui.dialogueOpen&&this.input.consume('f'))this.fire();
@@ -1348,7 +1360,7 @@ export class Game {
       const observer=this.dragon.riding?this.dragon.group.position:this.hero.group.position;
       let nearestCoast=Infinity;
       for(const island of ISLANDS)nearestCoast=Math.min(nearestCoast,coastDistance(observer,island));
-      this.audio.updateAmbience({speed:this.dragon.riding?this.dragon.speed:this.hero.moveSpeed,
+      this.audio.updateAmbience({speed:this.coast.boat?Math.abs(this.coast.boat.pose.speed):this.dragon.riding?this.dragon.speed:this.hero.moveSpeed,
         airborne:this.dragon.riding&&this.dragon.airborne,coastDistance:nearestCoast,
         wind:this.weather.mode.wind,rain:this.weather.mode.rain,time:this.elapsed});
       if(this.dragon.contactPulse>0){
@@ -1367,10 +1379,11 @@ export class Game {
         this.audio.play('hit');
         this.dragon.impactPulse=0;
       }
-      this.hero.update(dt,this.input,this.elapsed);
+      if(this.coast.boat)this.coast.sail(dt);
+      else this.hero.update(dt,this.input,this.elapsed);
+      this.coast.discover();
       this.missions.update(dt,this.elapsed,this.dragon,text=>this.ui.toast(text));
-      this.updateContracts();
-      this.updateDiscoveries();
+      if(!this.coast.boat){this.updateContracts();this.updateDiscoveries();}
       const frontierEvents=this.frontier.update(dt,this.elapsed,this.dragon,
         (origin,direction)=>this.spawnProjectile(origin,direction,'enemy'),this.missions.stage>=3);
       for(const event of frontierEvents)this.handleFrontierEvent(event);

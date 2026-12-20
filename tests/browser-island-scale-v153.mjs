@@ -27,6 +27,57 @@ try{
   const {moveWithCollisions,obstacleBlocks}=await import('./src/utils/collision.js');
   const w=game.world;
   const groundAt=(x,z)=>w.groundHeightAt(x,z,.52);
+  // Exercise the real walker, boat physics, interaction key and save path.
+  const {GROTTOES}=await import('./src/systems/CoastalTravel.js');
+  const coast=game.coast,h=game.hero;
+  const before=h.group.position.clone(),oldYaw=h.group.rotation.y;
+  const rooms=[],launches=[];
+  const tap=()=>{game.input.justPressed.add('e');game.frame();};
+  for(const door of coast.doors){
+    const {x,z}=door;
+    h.group.position.set(x,groundAt(x,z+1.8),z+1.8);
+    const origin=h.group.position.clone();
+    tap();
+    if(!coast.room||h.group.parent!==coast.room.scene)throw Error('House entry failed');
+    rooms.push(coast.room.spec.name);
+    game.input.down.add('w');
+    for(let j=0;j<18;j++)h.update(.02,game.input,game.elapsed);
+    game.input.down.clear();
+    if(h.group.position.z>=1)throw Error('Cannot move indoors');
+    tap();
+    if(coast.room||h.group.parent!==game.scene||h.group.position.distanceTo(origin)>.15)throw Error('House exit failed');
+  }
+  const points=game.progression.points;
+  for(const boat of w.harbor.launches){
+    const {x,z}=boat.spec.board;
+    h.group.position.set(x,groundAt(x,z),z);
+    tap();
+    if(coast.boat!==boat)throw Error('Boarding failed');
+    game.input.down.add('w');
+    for(let k=0;k<60;k++)coast.sail(.025);
+    if(boat.pose.speed<12)throw Error('Boat stuck');
+    for(const c of GROTTOES){
+      Object.assign(boat.pose,{x:c.x,z:c.z+34*c.sign,speed:0,yaw:c.sign>0?Math.PI:0});
+      game.input.down.add('w');
+      for(let k=0;k<120;k++){coast.sail(.02);coast.discover();}
+      game.input.down.clear();
+      const depth=(boat.pose.z-c.z)*c.sign;
+      if(depth<1||depth>8||!coast.found.has(c.id))throw Error('Invalid cave approach '+c.id);
+      game.input.down.add('s');
+      for(let k=0;k<200;k++)coast.sail(.02);
+      game.input.down.clear();
+      if((boat.pose.z-c.z)*c.sign<30)throw Error('Could not reverse out');
+    }
+    game.saveGame(true);
+    const state=game.saveSystem.read();
+    if(state.grottoes.length!==2||Math.hypot(state.player.heroX-x,state.player.heroZ-z)>.1)
+      throw Error('Unsafe boat save');
+    tap();
+    if(coast.boat||Math.hypot(h.group.position.x-x,h.group.position.z-z)>.1)throw Error('Dock return failed');
+    launches.push(boat.spec.name);
+  }
+  if(game.progression.points!==points+2)throw Error('Duplicate or missing cave reward');
+  h.group.position.copy(before);h.group.rotation.y=oldYaw;
   let current=portPoint(0,30);
   for(const [u,v] of [[0,127],[-28,127],[-28,142]]){
     const end=portPoint(u,v);
@@ -76,9 +127,11 @@ try{
   game.dragon.airborne=true;
   game.saveGame(true);
   const saved=game.saveSystem.read();
-  return {visits,falls,moving,completed:saved.islandActivities.completed.slice(7),coastline,emptySea,newLayout:saved?.layoutVersion,saveX:saved?.player?.x,expectedX:ash.x,
+  return {rooms,launches,visits,falls,moving,completed:saved.islandActivities.completed.slice(7),coastline,emptySea,newLayout:saved?.layoutVersion,saveX:saved?.player?.x,expectedX:ash.x,
    mountainSafe:ash.x+ash.r<650,renderer:!!game.renderer,started:game.started};
  });
+ assert.equal(result.rooms.length,4);
+ assert.deepEqual(result.launches,['Gaivota','Faísca']);
  assert.deepEqual(result.visits,['veu-azul','conchas']);
  assert.deepEqual(result.falls,[2,1]);
  assert.equal(result.moving,true);
