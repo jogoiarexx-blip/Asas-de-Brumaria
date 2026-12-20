@@ -8,7 +8,10 @@ export const ISLANDS = [
   { name:'Atol Esquecido',x:195,z:-162,r:42,h:15,seed:3.6 },
   // Capítulo opcional: duas novas ilhas, fora da rota original das missões.
   { name:'Arquipélago dos Cristais',x:-320,z:95,r:54,h:21,seed:6.1,biome:'crystal' },
-  { name:'Ilha das Cinzas',x:332,z:-110,r:58,h:23,seed:7.9,biome:'ash' }
+  { name:'Ilha das Cinzas',x:332,z:-110,r:58,h:23,seed:7.9,biome:'ash' },
+  // Append only. The campaign and existing saves use the first seven slots.
+  { name:'Ilha do Véu Azul',x:-32,z:-308,r:46,h:26,seed:8.4,falls:1 },
+  { name:'Ilha das Conchas',x:57,z:308,r:44,h:21,seed:9.3,falls:-1 }
 ].map(island=>Object.freeze({...island,x:island.x*ISLAND_SPACING+islandOffset(island.name).x,z:island.z*ISLAND_SPACING+islandOffset(island.name).z,r:island.r*ISLAND_SIZE_SCALE}));
 export const QUEST_DEFS = [
   {id:'bond',title:'A PRIMEIRA CONEXÃO',desc:'Encontre sua Fúria da Noite, aproxime-se e pressione E para montar.',total:1},

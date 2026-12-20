@@ -23,9 +23,9 @@ export class Landmarks {
         world.addObstacle(collider.x,collider.bottom,collider.z,collider.radius,collider.top-collider.bottom,collider.type);
         Object.assign(world.obstacles.at(-1),collider);
       }
-      // Different accents and shapes make the seven sites recognizable
+      // Different accents and shapes make the sites recognizable
       // without increasing terrain collisions or requiring external assets.
-      const colors=[0x75ddab,0x61beff,0xffc96e,0xb7d0ed,0x8bead7,0xb68aff,0xff8954];
+      const colors=[0x75ddab,0x61beff,0xffc96e,0xb7d0ed,0x8bead7,0xb68aff,0xff8954,0x7ceaff,0xffb784];
       const accent=new THREE.MeshBasicMaterial({color:colors[index],transparent:true,opacity:.7,depthWrite:false});
       const decor=new THREE.Group();g.add(decor);
       if(index===1){
@@ -58,6 +58,20 @@ export class Landmarks {
           const ember=new THREE.Mesh(new THREE.TetrahedronGeometry(.7+k*.08),accent);
           ember.position.set(Math.cos(k*2.4)*2.8,5+k*.9,Math.sin(k*2.4)*2.8);
           decor.add(ember);
+        }
+      }else if(index===7){
+        const harp=new THREE.Mesh(new THREE.TorusGeometry(3.4,.25,5,24,Math.PI*1.55),accent);
+        harp.position.y=8;harp.rotation.z=Math.PI*.725;decor.add(harp);
+        for(let j=-2;j<=2;j++){
+          const string=new THREE.Mesh(new THREE.BoxGeometry(.085,5.7-Math.abs(j)*.6,.085),accent);
+          string.position.set(j*1.08,8,1.25);decor.add(string);
+        }
+      }else if(index===8){
+        for(let k=0;k<8;k++){
+          const angle=k*Math.PI/4;
+          const point=new THREE.Mesh(new THREE.ConeGeometry(.8,k%2?2:4,4),accent);
+          point.rotation.z=angle;
+          point.position.set(-Math.sin(angle)*3,8+Math.cos(angle)*3,1.42);decor.add(point);
         }
       }else{
         const crown=new THREE.Mesh(new THREE.TorusGeometry(2.4,.18,6,20),accent);

@@ -25,7 +25,7 @@ try{
   assert.equal(before.loaded,1,'menu should have only starting island detail');
   assert.deepEqual([before.foliage,before.grass,before.flowers],[1,1,1]);
   assert.ok(before.colliders>250,'all collision volumes must remain independent');
-  assert.equal(before.islands,7,'all terrain meshes remain loaded');
+  assert.equal(before.islands,9,'all terrain meshes remain loaded');
   await page.locator('#start-btn').click();
   await page.waitForFunction(()=>window.__lodQA?.started===true,null,{timeout:90000});
   const report=await page.evaluate(async()=>{

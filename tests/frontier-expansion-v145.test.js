@@ -9,8 +9,8 @@ import {visibleIslandFoliage,detailRadius} from '../src/world/VisibilityBudget.j
 import {GraphicsQuality} from '../src/systems/GraphicsQuality.js';
 const source=(path)=>readFileSync(new URL(path,import.meta.url),'utf8');
 
-test('seven explorable islands include two separate accessible biome regions',()=>{
- assert.equal(ISLANDS.length,7);
+test('nine explorable islands include two separate accessible biome regions',()=>{
+ assert.equal(ISLANDS.length,9);
  const crystal=ISLANDS.find(i=>i.name==='Arquipélago dos Cristais');
  const ash=ISLANDS.find(i=>i.name==='Ilha das Cinzas');
  assert.equal(crystal?.biome,'crystal');
@@ -29,10 +29,10 @@ test('seven explorable islands include two separate accessible biome regions',()
 test('two new exploration monuments do not reset old saves',()=>{
  assert.deepEqual(LANDMARKS.slice(0,5).map(x=>x.id),
   ['refugio','cascatas','farol','nevoa','atol']);
- assert.deepEqual(LANDMARKS.slice(5).map(x=>x.id),['cristais','cinzas']);
+ assert.deepEqual(LANDMARKS.slice(5,7).map(x=>x.id),['cristais','cinzas']);
  const older=new Discovery({found:['refugio','farol']});
  assert.equal(older.total,2);
- assert.equal(older.found.length,7);
+ assert.equal(older.found.length,9);
  assert.equal(older.discover(5)?.id,'cristais');
  assert.equal(older.discover(6)?.id,'cinzas');
  assert.deepEqual(older.snapshot().found,['refugio','farol','cristais','cinzas']);

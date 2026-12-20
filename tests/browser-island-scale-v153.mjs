@@ -23,7 +23,7 @@ try{
   const game=window.__islandScaleQA;
   const {ISLANDS}=await import('./src/world/config.js');
   const {ORIGINAL_ISLAND_CENTERS}=await import('./src/world/IslandLayout.js');
-  const coastline=ISLANDS.map(island=>{
+  const coastline=ISLANDS.slice(0,7).map(island=>{
    const base=ORIGINAL_ISLAND_CENTERS[island.name];
    const shell=[];
    for(let k=0;k<32;k++){

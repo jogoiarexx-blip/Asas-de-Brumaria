@@ -1112,7 +1112,7 @@ export class Game {
     this.progression.grant(1);this.audio.play('complete');
     this.effects.burst(new THREE.Vector3(position.x,position.y+2,position.z),'rescue',12);
     this.ui.toast('ATIVIDADE CONCLUÍDA: '+result.label+' · +1 ponto ('+
-      this.islandActivities.total+'/7)',6);
+      this.islandActivities.total+'/'+LANDMARKS.length+')',6);
     this.saveGame();this.ui.renderStable(this);return true;
   }
   updateDiscoveries(){

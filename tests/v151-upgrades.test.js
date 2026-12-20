@@ -23,7 +23,7 @@ test('backup JSON preserva missões e atividades e pode ser importado',()=>{
   const replacement=new SaveSystem(storage());
   assert.deepEqual(replacement.importBackup(json),{ok:true,stage:2});
   assert.equal(replacement.read().mission.progress,1);
-  assert.deepEqual(replacement.read().islandActivities.completed,[true,false,false,false,false,false,false]);
+  assert.deepEqual(replacement.read().islandActivities.completed,[true,false,false,false,false,false,false,false,false]);
 });
 test('arquivo inválido não altera o save original',()=>{
   const store=storage(),save=new SaveSystem(store);
@@ -41,12 +41,12 @@ test('importação válida preserva cópia de segurança anterior',()=>{
   assert.equal(save.importBackup(json).ok,true);
   assert.equal(JSON.parse(store.getItem(save.key+'-backup')).mission.stage,0);
 });
-test('saves antigos inicializam as sete atividades vazias',()=>{
+test('saves antigos inicializam as nove atividades vazias',()=>{
   const old=normalizeSave({...sample,islandActivities:undefined});
-  assert.deepEqual(old.islandActivities.completed,[false,false,false,false,false,false,false]);
+  assert.deepEqual(old.islandActivities.completed,Array(9).fill(false));
 });
-test('sete desafios exclusivos aceitam requisitos de voo e solo',()=>{
-  assert.equal(ISLAND_TASKS.length,7);
+test('nove desafios aceitam requisitos de voo e solo',()=>{
+  assert.equal(ISLAND_TASKS.length,9);
   const activities=new IslandActivities();
   const first=LANDMARKS[0];
   const accepted=activities.tryComplete({x:first.x,y:12,z:first.z},{mounted:false,ground:12});

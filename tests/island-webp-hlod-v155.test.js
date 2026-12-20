@@ -9,8 +9,8 @@ import {normalizeSave} from '../src/systems/SaveSystem.js';
 import {MOUNTAIN_PORTAL} from '../src/systems/ExpeditionRules.js';
 import {CIRCUITS} from '../src/systems/TrainingConfig.js';
 
-test('nova separação preserva sete ilhas e mínimo de 230 metros entre costas',()=>{
- assert.equal(ISLANDS.length,7);
+test('nova separação preserva nove ilhas e mínimo de 230 metros entre costas',()=>{
+ assert.equal(ISLANDS.length,9);
  const gaps=[];
  for(let i=0;i<ISLANDS.length;i++)for(let j=i+1;j<ISLANDS.length;j++)gaps.push(coastGap(ISLANDS[i],ISLANDS[j]));
  assert.ok(Math.min(...gaps)>230,Math.min(...gaps));
