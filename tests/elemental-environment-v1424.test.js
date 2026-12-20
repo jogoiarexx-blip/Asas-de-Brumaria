@@ -1,3 +1,4 @@
+import {updateSurf} from '../src/world/SeaFoam.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -74,9 +75,31 @@ test('water uses a detailed reusable wave texture and dynamic daylight without e
  assert.match(world,/this\.water=water/);
  assert.match(world,/this\.water\.material\.color\.setRGB/);
  assert.match(world,/this\.water\.material\.bumpScale/);
- assert.match(world,/this\.coastByIsland\.values\(\)/);
+ assert.match(world,/updateSurf\(this\.coastByIsland,this\.coastFade,time\)/);
  assert.doesNotMatch(world,/new THREE\.WebGLRenderTarget/);
 });
+test('surf moves independently while new islands fade into view',()=>{
+ const pair=()=>[0,1].map(()=>({material:{},position:{}}));
+ const home=pair(),remote=pair();
+ const coasts=new Map([['home',home],['remote',remote]]);
+ const fades=new Map([['remote',0]]);
+ updateSurf(coasts,fades,0);
+ assert.ok(home[0].material.opacity>0);
+ assert.equal(remote[0].material.opacity,0);
+ assert.notEqual(home[0].position.y,home[1].position.y);
+ const previous=home[0].position.y;
+ fades.set('remote',.5);
+ updateSurf(coasts,fades,1);
+ assert.notEqual(home[0].position.y,previous);
+ for(const i of [0,1]){
+   assert.equal(remote[i].material.opacity,home[i].material.opacity*.5);
+   assert.ok(Math.abs(remote[i].position.y)<=.045);
+ }
+ fades.delete('remote');
+ updateSurf(coasts,fades,2);
+ assert.equal(remote[1].material.opacity,home[1].material.opacity);
+});
+
 test('enemies telegraph shots with emissive eyes and patterned wings',()=>{
  const enemy=read('../src/entities/EnemyDragon.js');
  assert.match(enemy,/const charging=this\.state==='chase'&&this\.fireCooldown<\.65/);

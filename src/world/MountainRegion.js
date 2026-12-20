@@ -1,3 +1,4 @@
+import {buildCaves} from './MountainCaves.js';
 import * as THREE from 'three';
 import {BOAT_POSITIONS,GIANT_DRAGON_POSITION} from '../systems/ExpeditionRules.js';
 import {bossDamageStage} from '../systems/AerialCombat.js';
@@ -13,7 +14,7 @@ export class MountainRegion {
     this.scene=scene;this.world=world;this.progress=progress;
     this.root=new THREE.Group();this.root.name='MAPA_MONTANHAS_SOMBRA';scene.add(this.root);
     this.obstacles=[];this.boats=[];this.boatSails=[];this.boatMasts=[];this.boatDecks=[];this.boatObstacles=[];this.boatDebrisAges=Array(BOAT_POSITIONS.length).fill(null);this.boatRippleAges=Array(BOAT_POSITIONS.length).fill(null);this.boss=null;this.elapsed=0;this.attackClock=0;this.bossHitFlash=0;
-    this.buildTerrain();this.buildShips();this.buildBoss();this.refresh();
+    this.buildTerrain();buildCaves(THREE,this);this.buildShips();this.buildBoss();this.refresh();
     world.obstacles.push(...this.obstacles);
   }
   heightAt(x,z){
@@ -21,12 +22,13 @@ export class MountainRegion {
     if(d>=176)return -2;
     const band=Math.max(0,1-d*d/(176*176));
     const summit=48*Math.exp(-((x-1083)**2+(z+33)**2)/(65*65));
-    const west=37*Math.exp(-((x-983)**2+(z-57)**2)/(43*43));
+    const west=66*Math.exp(-((x-983)**2+(z-57)**2)/(48*48));
+    const north=78*Math.exp(-((x-999)**2+(z+74)**2)/(36*36));
     const ridge=25*Math.exp(-((x-1127)**2+(z-73)**2)/(56*56));
-    return -2+Math.pow(band,1.45)*(10+summit+west+ridge);
+    return -2+Math.pow(band,1.45)*(10+summit+west+north+ridge);
   }
   buildTerrain(){
-    const steps=64,rings=18,positions=[],colors=[],indices=[];
+    const steps=96,rings=32,positions=[],colors=[],indices=[];
     const low=new THREE.Color(0x36565a),mid=new THREE.Color(0x69736d),snow=new THREE.Color(0xd5dee6);
     for(let ring=0;ring<=rings;ring++){
       const radius=176*ring/rings;
@@ -34,7 +36,8 @@ export class MountainRegion {
         const a=2*Math.PI*k/steps,x=1042+Math.cos(a)*radius,z=3+Math.sin(a)*radius;
         const y=this.heightAt(x,z);
         positions.push(x,y,z);
-        const color=y>36?snow:y>18?mid:low;
+        const snowLine=43+3*Math.sin(x*.23)+2*Math.cos(z*.17);
+        const color=y>snowLine?snow:y>18?mid:low;
         colors.push(color.r,color.g,color.b);
         if(ring&&k){const i=ring*(steps+1)+k;indices.push(i,i-1,i-steps-1,i-1,i-steps-2,i-steps-1);}
       }
@@ -43,8 +46,7 @@ export class MountainRegion {
     geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));geo.setIndex(indices);geo.computeVertexNormals();
     const landscape=new THREE.Mesh(geo,new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide}));
     landscape.receiveShadow=true;this.root.add(landscape);
-    const water=new THREE.Mesh(new THREE.PlaneGeometry(730,700),new THREE.MeshLambertMaterial({color:0x1f7788,transparent:true,opacity:.87,depthWrite:false}));
-    water.rotation.x=-Math.PI/2;water.position.set(1030,-2.15,0);this.root.add(water);
+    // The continuous ocean now reaches beyond the eastern fleet.
     // Few angular cliffs, not hundreds of imported textures/meshes.
     const stone=new THREE.MeshLambertMaterial({color:0x59626c,flatShading:true});
     // One GPU draw call for all decorative rocks, instead of one draw call

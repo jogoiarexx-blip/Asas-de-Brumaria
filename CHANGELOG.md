@@ -1,3 +1,11 @@
+## Montanhas da Sombra — Galerias de voo e Feira do Refúgio
+
+- Dois corredores sobre o mar atravessam novas cristas rochosas. Na região das Montanhas, siga a linha turquesa no norte (Gruta das Marés, 176 m) ou a dourada no sul (Galeria do Sol, 152 m). Ambas as entradas aceitam voo nos dois sentidos.
+- As passagens usam volumes separados para teto, paredes e cumes. O relevo central ganhou uma crista a noroeste, encostas mais altas e neve irregular. A região continua carregada pelo portal das Cinzas e é liberada no retorno.
+- O oceano se estende além da frota, com duas ondulações cruzadas, reflexos e espuma irregular nas praias. A mesma textura é reutilizada.
+- O Refúgio ganhou uma feira de três bancas, caminho de pedras e telhados distintos. A feira usa uma única malha estática e colisões para balcões e coberturas.
+- Testes de travessia, câmera e aproximação dos barcos, além de voo nos dois sentidos no Chromium.
+
 ## Voo costeiro — Rota dos Penhascos
 
 - Novo circuito de oito balizas verdes ao redor do Refúgio, com subidas, descidas e curvas sobre o mar.

@@ -90,6 +90,38 @@ try{
   await page.waitForTimeout(300);
   await page.screenshot({path:'artifacts/mountain-entry.png'});
 
+  const crossing=await run('Galerias de voo, feira e mar',()=>{
+    const g=window.__brumariaQAGame,d=g.dragon,region=g.mountain;
+    const {market,water,tide}=g.world;
+    if(!market.geometry.attributes.position.count||!Number.isFinite(tide.value)||
+       water.geometry.parameters.width/2<region.passes[1].east+50)throw Error('Cenário incompleto');
+    const paths=[];
+    const start=d.group.position.clone(),wind=d.windStrength,yaw=d.yaw;
+    d.setWind(0);
+    for(const pass of region.passes){
+      for(const dir of [-1,1]){
+        const end=dir>0?pass.east+10:pass.west-10;
+        d.group.position.set(dir>0?pass.west-10:pass.east+10,pass.altitude,pass.z);
+        d.yaw=-dir*Math.PI/2;d.turnAxis=0;d.speed=28;d.verticalVelocity=0;
+        g.cameraOrbit.yaw=d.yaw;g.cameraOrbit.pitch=0;
+        g.camera.position.set(d.group.position.x-dir*21,pass.altitude+8,pass.z);
+        const input={cameraYaw:d.yaw,axis:key=>key==='w'?-1:0,isDown:()=>false};
+        let steps=0;
+        while(dir*(end-d.group.position.x)>0&&steps<360){
+          d.update(1/30,input,steps/30);
+          g.updateCamera(1/30);
+          if(Math.abs(d.group.position.z-pass.z)>2||!Number.isFinite(g.camera.position.y))throw Error('Desvio no túnel');
+          steps++;
+        }
+        if(steps>=360||!d.airborne)throw Error('Voo bloqueado em '+pass.name);
+        paths.push([pass.name,dir,steps]);
+      }
+    }
+    d.group.position.copy(start);d.setWind(wind);d.yaw=yaw;g.cameraOrbit.yaw=yaw;
+    return {paths,coast:market.name,span:water.geometry.parameters.width};
+  });
+  assert.equal(crossing.paths.length,4);
+
   const ships=await run('Combate verdadeiro: afundar 3 barcos com dois tiros cada',()=>{
     const g=window.__brumariaQAGame;
     const shoot=target=>{
@@ -192,7 +224,7 @@ try{
       throw Error('Expedição não finalizou ou premiação inválida');
     g.updateExpedition(.05);
     if(g.progression.points!==base+3)throw Error('Prêmio da expedição duplicado');
-    const success={phase:g.expedition.phase,added:g.progression.points-base,unloaded:g.mountain===null};
+    const success={phase:g.expedition.phase,added:g.progression.points-base,unloaded:g.mountain===null&&!g.world.obstacles.some(o=>o.type==='cave')};
     if(!g.saveGame())throw Error('Conquista não foi salva');
     return success;
   });

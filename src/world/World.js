@@ -1,3 +1,5 @@
+import {updateSurf} from './SeaFoam.js';
+import {buildMarket} from './VillageMarket.js';
 import {buildRefugeCoast} from './RefugeCliffs.js';
 import {batchRigidMeshes} from '../utils/rigBatch.js';
 import * as THREE from 'three';
@@ -91,25 +93,44 @@ export class World {
     sunOrb.position.set(-400,270,-520); scene.add(sunOrb);this.sunOrb=sunOrb;
     const waterTexture = this.makeWaterTexture();
     this.waterTexture=waterTexture;
-    const water = new THREE.Mesh(new THREE.PlaneGeometry(2400,2400),new THREE.MeshPhongMaterial({color:0x287da2,shininess:120,specular:0xb6ebed,map:waterTexture,bumpMap:waterTexture,bumpScale:.12,transparent:false}));
+    const water = new THREE.Mesh(new THREE.PlaneGeometry(3400,3400,128,128),new THREE.MeshPhongMaterial({color:0x287da2,shininess:120,specular:0xb6ebed,map:waterTexture,bumpMap:waterTexture,bumpScale:.12,transparent:false}));
     this.water=water;
     water.rotation.x=-Math.PI/2; water.position.y=-.9; water.receiveShadow=true;scene.add(water);
-    // v1.6.0 — mar com reflexo do céu por ângulo de visão (Fresnel) e brilho do
-    // sol mais concentrado. Mesmo material Phong: nenhuma textura ou passe extra.
+    // Long intersecting swells deform the existing sea, with the original
+    // repeating water texture still supplying small-scale ripples.
+    this.tide={value:0};
     this.waterSkyTint={value:new THREE.Color(0xa3e2ed)};
     water.material.shininess=64;water.material.specular.setRGB(.022,.027,.029);
     water.material.onBeforeCompile=shader=>{
       shader.uniforms.uSkyTint=this.waterSkyTint;
+      shader.uniforms.uTide=this.tide;
+      shader.vertexShader=shader.vertexShader
+        .replace('#include <common>',`#include <common>
+          uniform float uTide;
+          varying float vSwell;`)
+        .replace('#include <beginnormal_vertex>',`#include <beginnormal_vertex>
+          float longSea=dot(position.xy,vec2(.043,.022))+uTide*.86;
+          float crossSea=dot(position.xy,vec2(-.031,.062))-uTide*1.17;
+          vSwell=.64*sin(longSea)+.36*sin(crossSea);
+          objectNormal.xy-=vec2(.038,.019)*cos(longSea)+vec2(-.019,.038)*cos(crossSea);`)
+        .replace('#include <begin_vertex>',`#include <begin_vertex>
+          transformed.z+=.15*vSwell;`);
       shader.fragmentShader=shader.fragmentShader
-        .replace('#include <common>','#include <common>\nuniform vec3 uSkyTint;')
+        .replace('#include <common>',`#include <common>
+          uniform vec3 uSkyTint;
+          varying float vSwell;`)
         .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
           float brumFresnel=pow(1.0-clamp(dot(normalize(vViewPosition),normal),0.0,1.0),3.2);
-          diffuseColor.rgb=mix(diffuseColor.rgb*vec3(.86,.95,1.02),uSkyTint,brumFresnel*.62);`);
+          float crest=smoothstep(.51,.95,vSwell);
+          diffuseColor.rgb*=mix(vec3(.66,.84,.91),vec3(.98,1.18,1.22),vSwell*.5+.5);
+          diffuseColor.rgb=mix(diffuseColor.rgb,uSkyTint,brumFresnel*.62+crest*.11);`);
     };
-    water.material.customProgramCacheKey=()=>'brumaria-water-fresnel-v160';
+    water.material.customProgramCacheKey=()=>'brumaria-ocean-swell-v175';
     for (const island of ISLANDS) this.buildIsland(island);
     this.flushFoliage();
-    this.buildCoastalDetails(); this.buildWildGrass(); this.buildWildflowers(); this.buildBiomeAccents(); this.buildVillage(); this.buildVillageProps(); this.buildClouds(); this.buildSeabirds(); this.buildPollen();
+    this.buildCoastalDetails(); this.buildWildGrass(); this.buildWildflowers(); this.buildBiomeAccents(); this.buildVillage(); this.buildVillageProps();
+    this.market=buildMarket(this);
+    this.buildClouds(); this.buildSeabirds(); this.buildPollen();
     this.buildCoastRocks(); this.buildPier();
     buildRefugeCoast(this);
     this.buildCascades(); this.buildLanternGlow();
@@ -121,7 +142,7 @@ export class World {
       ctx.strokeStyle=`rgba(214,254,250,${.04+rand()*.14})`;
       ctx.lineWidth=.6+rand()*1.35;ctx.beginPath();ctx.moveTo(x,y);ctx.quadraticCurveTo(x+7,y-3,x+18+rand()*27,y);ctx.stroke(); }
     const texture=new THREE.CanvasTexture(canvas);
-    texture.wrapS=texture.wrapT=THREE.RepeatWrapping;texture.repeat.set(18,18);texture.colorSpace=THREE.SRGBColorSpace;return texture;
+    texture.wrapS=texture.wrapT=THREE.RepeatWrapping;texture.repeat.set(26,26);texture.colorSpace=THREE.SRGBColorSpace;return texture;
   }
   buildIsland(island) {
     const N=84,R=27,pos=[],colors=[],uv=[],indices=[];
@@ -219,7 +240,8 @@ export class World {
         const t=i/steps,a=t*Math.PI*2;
         const wobble=Math.sin(a*17+island.seed)*.22+Math.sin(a*31-island.seed)*.14;
         for(const dr of [r0,r1]) {
-          const r=dr+wobble;
+          const crest=.55+.45*Math.cos(11*a+island.seed)*Math.sin(5*a+band);
+          const r=r0+(dr-r0)*(.24+crest)+wobble;
           positions.push(island.x+Math.cos(a)*r,-.70+band*.012,island.z+Math.sin(a)*r);
           uv.push(t,dr===r0?0:1);
         }
@@ -537,9 +559,9 @@ export class World {
     }
   }
   buildVillage() {
-    const cabin=(x,z,size=1)=>{
+    const cabin=(x,z,size=1,tiles=0x354c54)=>{
       const group=new THREE.Group();const y=this.heightAt(x,z);group.position.set(x,y,z);group.scale.setScalar(size);
-      const wood=new THREE.MeshLambertMaterial({color:0x9f7652}), roof=new THREE.MeshLambertMaterial({color:0x354c54});
+      const wood=new THREE.MeshLambertMaterial({color:0x9f7652}), roof=new THREE.MeshLambertMaterial({color:tiles});
       const base=new THREE.Mesh(new THREE.BoxGeometry(6,4.5,5),wood);base.position.y=2.35;base.castShadow=true;group.add(base);
       const top=new THREE.Mesh(new THREE.ConeGeometry(5.3,3.6,4),roof);top.position.y=5.6;top.rotation.y=Math.PI/4;top.castShadow=true;group.add(top);
       const door=new THREE.Mesh(new THREE.BoxGeometry(1.4,2.7,.08),new THREE.MeshLambertMaterial({color:0x513729}));door.position.set(0,1.35,2.54);group.add(door);
@@ -576,7 +598,7 @@ export class World {
       this.addObstacle(x,y+3.8*size,z,5.3*size,3.6*size,'cabin-roof');
       Object.assign(this.obstacles.at(-1),{shape:'polygon',sides:4,phase:Math.PI/4,radiusTop:.1*size});
     };
-    cabin(-12,-14,1);cabin(-22,9,.8);cabin(21,-23,1.13);cabin(-32,-17,.76);
+    cabin(-12,-14,1);cabin(-22,9,.8,0x984533);cabin(21,-23,1.13,0x226864);cabin(-32,-17,.76,0x805637);
     batchRigidMeshes(this.cabinDetail);this.cabinDetail.name='DETALHES_DAS_CASAS';this.scene.add(this.cabinDetail);
     const platform=new THREE.Mesh(new THREE.CylinderGeometry(7.2,7.2,.75,24),new THREE.MeshLambertMaterial({color:0x9d7c5c}));
     platform.position.set(8,this.heightAt(8,7)+.17,7);platform.receiveShadow=true;this.scene.add(platform);
@@ -894,17 +916,16 @@ export class World {
     this.elapsed=time;
     // Two directional wave frequencies encoded in one tiled bump/albedo map.
     // Color responds to the existing sun/weather rather than adding costly reflections.
+    this.tide.value=time;
     this.waterTexture.offset.x=(time*.005)%1;this.waterTexture.offset.y=(time*.0027)%1;
     const seaLight=THREE.MathUtils.clamp(this.sun.intensity/2.65,.22,1.15);
     this.water.material.color.setRGB(.075+.07*seaLight,.27+.11*seaLight,.37+.13*seaLight);
     this.water.material.bumpScale=.105+Math.sin(time*.35)*.022;
     if(this.scene.fog?.color)this.waterSkyTint.value.copy(this.scene.fog.color);
-    // One wave amplitude update per island; no particles or extra draw calls.
-    for(const bands of this.coastByIsland.values())for(let i=0;i<bands.length;i++){
-      bands[i].material.opacity=(i===0?.28:.17)*(0.86+.14*Math.sin(time*1.3+i));
-    }
+    updateSurf(this.coastByIsland,this.coastFade,time);
     if(this.fire)this.fire.scale.y=1+Math.sin(time*9)*.16;
     // Detalhes acompanham as casas quando elas viram impostor ao longe.
+    if(this.market)this.market.visible=!this.natureFocus||Math.hypot(this.natureFocus.x,this.natureFocus.z)<190;
     if(this.cabinDetail&&this.villageCabins[0])this.cabinDetail.visible=this.villageCabins[0].visible;
     // Barcos balançam de leve: duas rotações por quadro, sem alocação.
     if(this.pierBoats)for(let i=0;i<this.pierBoats.length;i++){const boat=this.pierBoats[i];boat.rotation.z=Math.sin(time*.9+i*2.1)*.07;boat.rotation.x=Math.sin(time*.7+i)*.035;}
