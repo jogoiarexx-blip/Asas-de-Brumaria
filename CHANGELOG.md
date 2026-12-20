@@ -1,3 +1,10 @@
+## Pinhais das Montanhas da Sombra
+
+- Após liberar o fogo, atravesse o portal azul a leste da Ilha das Cinzas. As duas missões são opcionais e continuam disponíveis depois da vitória sobre o chefe.
+- **Vigília das Asas** — siga as setas turquesa e âmbar do minimapa. Voe por 2 segundos na direção de cada líder, a até 34 m dele e a pelo menos 22 km/h. Se perder o contato, tente novamente.
+- **Berçários da Bruma** — procure clareiras a oeste, norte e sudeste. Os anéis dourados aparecem a 64 m de distância horizontal. Passe sobre os ovos a até 15 m do chão, no centro de cada clareira.
+- Cada missão completa dá dois pontos de treino uma única vez. O jogo guarda os bandos acompanhados e os ninhos encontrados ao sair da região e ao recarregar a partida.
+
 ## Vida no porto e grutas das marés
 
 - A pé, aproxime-se das pontas dos dois atracadouros. Use E para pilotar a Gaivota, mais ágil, ou a Faísca, mais rápida. W acelera, S freia e engata a ré, A/D viram e E retorna ao cais. As lanchas usam os mesmos eixos do controle e da tela de toque. Os veleiros continuam nas rotas comerciais.

@@ -1,3 +1,4 @@
+import {readSurvey} from './MountainSurvey.js';
 import {readGrottoes} from './CoastalTravel.js';
 import {PREVIOUS_ISLAND_SPACING,migrateLegacyMapPoint,migrateSeparatedIslandPoint} from '../world/IslandLayout.js';
 import {normalizeWildBonds} from './WildBonds.js';
@@ -42,6 +43,7 @@ export function normalizeSave(payload){
     dayNight:normalizeDayCycle(payload.dayNight),
     wildBonds:normalizeWildBonds(payload.wildBonds),
     expedition:normalizeExpedition(payload.expedition),
+    survey:readSurvey(payload.survey),
     frontier:normalizeFrontier(payload.frontier),
     islandActivities:{completed:bools(payload.islandActivities?.completed,LANDMARKS.length)},
     grottoes:readGrottoes(payload.grottoes),
