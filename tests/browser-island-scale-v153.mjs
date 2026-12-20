@@ -23,6 +23,39 @@ try{
   const game=window.__islandScaleQA;
   const {ISLANDS}=await import('./src/world/config.js');
   const {ORIGINAL_ISLAND_CENTERS}=await import('./src/world/IslandLayout.js');
+  const {portPoint}=await import('./src/world/HarborRoutes.js');
+  const {moveWithCollisions,obstacleBlocks}=await import('./src/utils/collision.js');
+  const w=game.world;
+  const groundAt=(x,z)=>w.groundHeightAt(x,z,.52);
+  let current=portPoint(0,30);
+  for(const [u,v] of [[0,127],[-28,127],[-28,142]]){
+    const end=portPoint(u,v);
+    const steps=Math.ceil(Math.hypot(end.x-current.x,end.z-current.z)/.3);
+    for(let j=steps;j>0;j--){
+      const h=groundAt(current.x,current.z);
+      current=moveWithCollisions(current,{x:(end.x-current.x)/j,z:(end.z-current.z)/j},
+        .52,w.obstacleGrid,(x,z)=>w.walkable(x,z),o=>obstacleBlocks(o,h+1.1,1.1),{groundAt,maxStepUp:1.1});
+    }
+    if(Math.hypot(current.x-end.x,current.z-end.z)>.1)throw Error('Blocked dock '+u+' / '+v);
+  }
+  const boats=w.harbor.boats,starts=boats.map(b=>b.root.position.clone());
+  w.update(.016,game.elapsed+4);
+  const moving=boats.length===3&&boats.every((b,i)=>b.root.position.distanceTo(starts[i])>3&&
+    w.obstacleGrid.queryCircle(b.pose.x,b.pose.z,1).includes(b.mast));
+  const falls=w.seaFalls.map(f=>f.streams);
+  const visits=[];
+  for(const island of ISLANDS.filter(i=>i.falls)){
+    const {x,z}=island;
+    if(!w.walkable(x,z)||w.clearanceAt(x,z,2)>groundAt(x,z)+1)throw Error('Unsafe clearing '+island.name);
+    const p={x,z,y:groundAt(x,z)+(island.falls>0?14:2.58)};
+    w.updateDetail(p,.6);w.update(.016,game.elapsed+5);
+    const fall=w.seaFalls.find(f=>f.root.position.x===x);
+    if(!fall.root.visible||!fall.spray.visible||!fall.veil.geometry.attributes.uv.count)throw Error('Missing falls');
+    const mark=game.landmarks.tryDiscover(p,game.discovery);
+    const task=game.islandActivities.tryComplete(p,{mounted:true,airborne:island.falls>0,speed:island.falls>0?20:0,ground:groundAt(x,z)});
+    if(!mark||!task?.ok)throw Error('Missing discovery or activity');
+    visits.push(mark.id);
+  }
   const coastline=ISLANDS.slice(0,7).map(island=>{
    const base=ORIGINAL_ISLAND_CENTERS[island.name];
    const shell=[];
@@ -43,9 +76,13 @@ try{
   game.dragon.airborne=true;
   game.saveGame(true);
   const saved=game.saveSystem.read();
-  return {coastline,emptySea,newLayout:saved?.layoutVersion,saveX:saved?.player?.x,expectedX:ash.x,
+  return {visits,falls,moving,completed:saved.islandActivities.completed.slice(7),coastline,emptySea,newLayout:saved?.layoutVersion,saveX:saved?.player?.x,expectedX:ash.x,
    mountainSafe:ash.x+ash.r<650,renderer:!!game.renderer,started:game.started};
  });
+ assert.deepEqual(result.visits,['veu-azul','conchas']);
+ assert.deepEqual(result.falls,[2,1]);
+ assert.equal(result.moving,true);
+ assert.deepEqual(result.completed,[true,true]);
  assert.ok(result.coastline.every(i=>i.radius>i.oldRadius&&i.expandedLand>0),
    'Pelo menos uma ilha não ganhou terra transitável '+JSON.stringify(result));
  assert.ok(result.emptySea,'Passagem Atol-Cinzas perdeu o oceano');

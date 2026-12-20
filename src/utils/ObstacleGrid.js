@@ -8,7 +8,7 @@ export class ObstacleGrid {
     if(typeof getObstacles!=='function'||!(cellSize>0))throw Error('Invalid obstacle grid');
     this.getObstacles=getObstacles;
     this.cellSize=cellSize;
-    this.cells=new Map();this.source=null;this.count=-1;
+    this.moving=[];this.cells=new Map();this.source=null;this.count=-1;
     this.stats={rebuilds:0,queries:0,candidates:0,fullScanEquivalent:0};
   }
   key(x,z){return `${x},${z}`;}
@@ -17,9 +17,11 @@ export class ObstacleGrid {
   refresh(){
     const source=this.getObstacles();
     if(source===this.source&&source.length===this.count)return;
-    this.source=source;this.count=source.length;this.cells.clear();
+    this.source=source;this.count=source.length;this.cells.clear();this.moving.length=0;
     const scale=this.cellSize;
     for(const obstacle of source){
+      // Read current hull coordinates without rebuilding the static grid.
+      if(obstacle.moving){this.moving.push(obstacle);continue;}
       const radius=Math.max(0,obstacle.radius||0);
       const minX=Math.floor((obstacle.x-radius)/scale),maxX=Math.floor((obstacle.x+radius)/scale);
       const minZ=Math.floor((obstacle.z-radius)/scale),maxZ=Math.floor((obstacle.z+radius)/scale);
@@ -37,7 +39,7 @@ export class ObstacleGrid {
     const scale=this.cellSize,pad=Math.max(0,extraRadius);
     const loX=Math.floor((minX-pad)/scale),hiX=Math.floor((maxX+pad)/scale);
     const loZ=Math.floor((minZ-pad)/scale),hiZ=Math.floor((maxZ+pad)/scale);
-    const found=new Set();
+    const found=new Set(this.moving);
     for(let cx=loX;cx<=hiX;cx++)for(let cz=loZ;cz<=hiZ;cz++){
       for(const obstacle of this.cells.get(this.key(cx,cz))??[])found.add(obstacle);
     }
