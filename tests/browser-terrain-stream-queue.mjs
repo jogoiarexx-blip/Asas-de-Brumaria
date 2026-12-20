@@ -4,6 +4,9 @@ const browser=await chromium.launch({headless:true,args:['--no-sandbox','--disab
 const page=await browser.newPage();
 try{
  await page.goto('http://127.0.0.1:8765/',{waitUntil:'domcontentloaded',timeout:60000});
+ // main.js registers the import map only after the asynchronous Three.js probe.
+ // DOMContentLoaded can fire while the local module is still downloading.
+ await page.locator('script[type="importmap"]').waitFor({state:'attached',timeout:45000});
  const data=await page.evaluate(async()=>{
    const {TerrainTextureManager}=await import('./src/world/TerrainTextureManager.js');
    let inFlight=0,maxFlight=0;const loads=[],uploads=[],idle=[];
