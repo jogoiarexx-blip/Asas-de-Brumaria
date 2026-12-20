@@ -1,12 +1,12 @@
 import {clamp} from '../utils/math.js';
 /** Flight steering becomes steadier at speed; ground turning is unchanged. */
 export function steeringRate(speed,airborne){
-  return airborne?1.25-.32*clamp(Math.max(0,speed)/52,0,1):1.7;
+  return airborne?1.34-.34*clamp(Math.max(0,speed)/52,0,1):1.7;
 }
 /** Inertial bank, with bounded gust response so it cannot spin the model. */
 export function bankTarget(turn,speed,airborne,gustX=0){
   if(!airborne)return clamp(-turn*.065,-.08,.08);
-  return clamp(-turn*(.18+.19*clamp(Math.max(0,speed)/50,0,1))+clamp(gustX*.045,-.055,.055),-.41,.41);
+  return clamp(-turn*(.21+.19*clamp(Math.max(0,speed)/50,0,1))+clamp(gustX*.045,-.055,.055),-.41,.41);
 }
 /** Subtle aerodynamic pitch from actual climb/descent velocity. */
 export function flightPitch(verticalSpeed,airborne){

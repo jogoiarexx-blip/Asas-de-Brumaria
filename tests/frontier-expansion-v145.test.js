@@ -81,7 +81,7 @@ test('new biome geometry uses only two instanced batches and integrates with str
  assert.match(training,/this\.ringResources=\{ringGeometry,ringMaterial\}/);
  assert.match(training,/frontier:new THREE\.MeshBasicMaterial/);
  const expected=Object.values(CIRCUITS).reduce((n,c)=>n+c.checkpoints.length,0);
- assert.equal(expected,15);
+ assert.equal(expected,23);
 });
 
 test('adaptive sub-tier resolution reduces only pixel fill; full graphics tier and shadows stay intact',()=>{

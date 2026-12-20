@@ -32,6 +32,7 @@ export class UI {
     document.getElementById('stable-close').addEventListener('click',()=>game.toggleStable());
     document.getElementById('train-start').addEventListener('click',()=>game.startTraining());
     document.getElementById('train-advanced').addEventListener('click',()=>game.startTraining('advanced'));
+    document.getElementById('train-coast').addEventListener('click',()=>game.startTraining('coast'));
     document.getElementById('train-frontier').addEventListener('click',()=>game.startTraining('frontier'));
     document.getElementById('stable-preview-motion').addEventListener('change',event=>{
       game.stablePreview?.setMotion(event.target.value);
@@ -157,6 +158,9 @@ export class UI {
     const advanced=document.getElementById('train-advanced');
     advanced.disabled=!atVillage||game.training.active||game.training.cooldown>0||p.circuits<1;
     advanced.textContent=p.circuits<1?'DESBLOQUEIA APÓS 1 TREINO':game.training.cooldown>0?`RECARGA ${Math.ceil(game.training.cooldown)}s`:'CIRCUITO AVANÇADO';
+    const coast=document.getElementById('train-coast');
+    coast.disabled=!atVillage||game.training.active||game.training.cooldown>0||p.circuits<1;
+    coast.textContent=p.circuits<1?'DESBLOQUEIA APÓS 1 TREINO':game.training.cooldown>0?`RECARGA ${Math.ceil(game.training.cooldown)}s`:'ROTA DOS PENHASCOS';
     const frontier=document.getElementById('train-frontier');
     frontier.disabled=!atVillage||game.training.active||game.training.cooldown>0||p.circuits<2;
     frontier.textContent=p.circuits<2?'DESBLOQUEIA APÓS 2 TREINOS':game.training.cooldown>0?`RECARGA ${Math.ceil(game.training.cooldown)}s`:'TRAVESSIA DAS SETE ILHAS';

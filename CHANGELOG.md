@@ -1,3 +1,12 @@
+## Voo costeiro — Rota dos Penhascos
+
+- Novo circuito de oito balizas verdes ao redor do Refúgio, com subidas, descidas e curvas sobre o mar.
+- Desbloqueado após um circuito; 105 segundos, velocidade mínima de 10 m/s e recompensa de dois pontos de treino.
+- A câmera antecipa a trajetória em alta velocidade e acompanha subidas e descidas; a órbita manual mantém prioridade.
+- Curvas aéreas ligeiramente mais responsivas, com o limite de inclinação anterior.
+- Reutiliza geometrias, marcadores, colisões e progressão existentes; não adiciona arquivos de textura ou modelos.
+- Inclui regressões para a rota, câmera e controle.
+
 ## v1.7.3 — Navios inimigos das Montanhas da Sombra (14/11/2026)
 
 - Remodelados os **três navios inimigos** do mapa Montanhas da Sombra — não os barcos decorativos do píer.

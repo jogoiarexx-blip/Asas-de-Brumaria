@@ -5,7 +5,7 @@ export class Training {
   constructor(scene,onUpdate,onSuccess){
     this.onUpdate=onUpdate;this.onSuccess=onSuccess;this.active=false;this.mode='basic';this.progress=0;
     this.seconds=0;this.cooldown=0;this.rings=[];
-    // Reuse the exact same 4 GPU geometries and 4 materials across all
+    // Reuse the same 4 GPU geometries and shared materials across all
     // checkpoints. Extra circuits no longer allocate meshes' source buffers
     // repeatedly; only the current ring is visible in the scene.
     const ringGeometry={
@@ -17,6 +17,7 @@ export class Training {
     const ringMaterial={
       basic:new THREE.MeshBasicMaterial({color:0xffdc87,side:THREE.DoubleSide}),
       advanced:new THREE.MeshBasicMaterial({color:0xff88d5,side:THREE.DoubleSide}),
+      coast:new THREE.MeshBasicMaterial({color:0x75efaa,side:THREE.DoubleSide}),
       frontier:new THREE.MeshBasicMaterial({color:0x84e8ff,side:THREE.DoubleSide}),
       halo:new THREE.MeshBasicMaterial({color:0x8bfed7})
     };
@@ -25,6 +26,11 @@ export class Training {
       const basic=id==='basic';
       for(const [index,[x,y,z]] of def.checkpoints.entries()){
         const group=new THREE.Group();group.position.set(x,y,z);
+        if(id==='coast'){
+          // Face the incoming flight path instead of a fixed world axis.
+          const [px,,pz]=def.checkpoints[index-1]??[0,0,0];
+          group.rotation.y=Math.atan2(x-px,z-pz);
+        }
         group.add(new THREE.Mesh(basic?ringGeometry.small:ringGeometry.large,ringMaterial[id]));
         group.add(new THREE.Mesh(basic?ringGeometry.haloSmall:ringGeometry.haloLarge,ringMaterial.halo));
         group.visible=false;this.rings.push({id,index,group});scene.add(group);

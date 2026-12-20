@@ -492,6 +492,7 @@ export class Game {
   }
   startTraining(mode='basic'){
     if(mode==='advanced'&&this.progression.circuits<1){this.ui.toast('Conclua primeiro o Desafio dos Ventos.');return;}
+    if(mode==='coast'&&this.progression.circuits<1){this.ui.toast('Conclua primeiro o Desafio dos Ventos.');return;}
     if(mode==='frontier'&&this.progression.circuits<2){this.ui.toast('Complete dois circuitos antes da Travessia das Sete Ilhas.');return;}
     if(!this.nearStable()){this.ui.toast('Para começar o circuito, retorne à vila e pouse.');return;}
     const result=this.training.start(mode);
@@ -1139,7 +1140,8 @@ export class Game {
     const visual=this.dragon.externalDragonModel;
     const framing=dragonCameraFraming({riding,airborne,speed:this.dragon.speed,
       visualHeight:visual?.visualHeight,visualWingspan:visual?.visualWingspan,
-      zoom:this.cameraOrbit.zoom,aspect:this.camera.aspect});
+      zoom:this.cameraOrbit.zoom,aspect:this.camera.aspect,
+      verticalSpeed:performance.now()>=this.cameraManualUntil?this.dragon.verticalVelocity:0});
     const offset=cameraOffset({forwardX:0,forwardZ:-1,distance:framing.distance,yaw,pitch:this.cameraOrbit.pitch});
     const camPos=new THREE.Vector3(focus.x+offset.x,focus.y+framing.baseHeight+offset.y,focus.z+offset.z);
     camPos.y=Math.max(camPos.y,this.world.groundHeightAt(camPos.x,camPos.z)+3.5);
