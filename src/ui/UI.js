@@ -228,6 +228,10 @@ export class UI {
     const ground=Math.max(-.9,world.heightAt(dragon.group.position.x,dragon.group.position.z));
     this.altitude.textContent=`ALT ${Math.max(0,Math.round(dragon.group.position.y-ground))} m`;
     const position=dragon.riding?dragon.group.position:hero.group.position;
+    if(game.inMountain&&dragon.riding){
+      const pass=game.mountain?.passes?.find(p=>position.x>p.west-60&&position.x<p.east+60&&Math.abs(position.z-p.z)<32);
+      if(pass&&position.y<pass.altitude+26)this.mode.textContent=pass.name.toUpperCase()+' · '+pass.altitude+' m';
+    }
     const activeContract=game.contracts.active[0];
     const contractKey=activeContract?.[0];
     const contract=contractKey?CONTRACTS[contractKey]:null;
@@ -309,6 +313,16 @@ export class UI {
     else for(const island of ISLANDS){ctx.beginPath();ctx.arc(mx(island.x),my(island.z),island.r*s,0,Math.PI*2);ctx.fill();ctx.stroke();}
     ctx.strokeStyle='rgba(232,250,255,.13)';ctx.beginPath();ctx.moveTo(W/2,0);ctx.lineTo(W/2,H);ctx.moveTo(0,H/2);ctx.lineTo(W,H/2);ctx.stroke();
     if(position.x>650&&mountain){
+      // Mark both mouths without replacing the current mission target.
+      ctx.save();
+      for(const pass of mountain.passes??[]){
+        ctx.strokeStyle=pass.ink;ctx.lineWidth=1.5;
+        ctx.beginPath();ctx.moveTo(mx(pass.west),my(pass.z));ctx.lineTo(mx(pass.east),my(pass.z));ctx.stroke();
+        for(const end of [pass.west,pass.east]){
+          ctx.beginPath();ctx.arc(mx(end),my(pass.z),3,0,Math.PI*2);ctx.stroke();
+        }
+      }
+      ctx.restore();
       ctx.fillStyle='#ffb5a6';mountain.boats.forEach((boat,i)=>{if(expedition?.boatHealth[i]<=0)return;ctx.fillRect(mx(boat.position.x)-4,my(boat.position.z)-2,8,4);});
       if(expedition?.phase==='boss'){ctx.fillStyle='#ff618f';ctx.beginPath();ctx.arc(mx(mountain.boss.position.x),my(mountain.boss.position.z),7,0,Math.PI*2);ctx.fill();}
     }

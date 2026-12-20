@@ -39,6 +39,7 @@ async function moduleWithThree(stub){
  code=code.replace("from '../systems/BossMotion.js'",`from '${bossMotion}'`);
  code=code.replace("from '../systems/BossTactics.js'",`from '${bossTactics}'`);
  code=code.replace("from '../systems/ShipSplash.js'",`from '${shipSplash}'`);
+ code=code.replace("from './MountainCaves.js'",`from '${new URL('../src/world/MountainCaves.js',import.meta.url).href}'`);
  globalThis.__brumariaMockThree=stub;
  try{return await import('data:text/javascript,'+encodeURIComponent(code));}finally{delete globalThis.__brumariaMockThree;}
 }
