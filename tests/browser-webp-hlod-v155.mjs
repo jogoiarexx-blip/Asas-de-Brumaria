@@ -28,7 +28,7 @@ try{
   const {IMPOSTOR_PROFILES}=await import('./src/world/ImpostorRules.js');
   const THREE=await import('three');
   cam.position.set(12,35,40);
-  for(let tick=0;tick<5;tick++)world.updateDetail(cam.position,1,null,cam);
+  for(let tick=0;tick<Math.ceil(ISLANDS.length/2);tick++)world.updateDetail(cam.position,1,null,cam);
   const graphics=world.impostors;
   const groups=[...graphics.groups.values()];
   const far=groups.flatMap(g=>g.batches).filter(b=>b.mesh.visible);
@@ -37,13 +37,14 @@ try{
   const matrix=new THREE.Matrix4(),position=new THREE.Vector3(),scale=new THREE.Vector3(),q=new THREE.Quaternion();
   batch.mesh.getMatrixAt(0,matrix);matrix.decompose(position,q,scale);
   const minGap=Math.min(...ISLANDS.flatMap((a,i)=>ISLANDS.slice(i+1).map(b=>coastGap(a,b))));
-  return {islands:groups.length,proxyBatches:far.length,webp:graphics.getStatistics().webpReady,
+  return {islands:groups.length,missing:ISLANDS.filter(i=>!graphics.groups.has(i.name)).map(i=>i.name),proxyBatches:far.length,webp:graphics.getStatistics().webpReady,
    exactWidth:Math.abs(scale.x-item.bounds.width)<1e-4,
    exactHeight:Math.abs(scale.y-item.bounds.height)<1e-4,
    correctPivot:Math.abs(position.y-(item.y+item.bounds.centerY))<1e-4,
    minGap,profile:IMPOSTOR_PROFILES.balanced};
  });
- assert.equal(first.islands,7);
+ assert.equal(first.islands,9);
+ assert.deepEqual(first.missing,[]);
  assert.ok(first.proxyBatches>0);
  assert.ok(first.minGap>230);
  assert.ok(first.exactWidth&&first.exactHeight&&first.correctPivot,
