@@ -232,6 +232,12 @@ export class UI {
       const pass=game.mountain?.passes?.find(p=>position.x>p.west-60&&position.x<p.east+60&&Math.abs(position.z-p.z)<32);
       if(pass&&position.y<pass.altitude+26)this.mode.textContent=pass.name.toUpperCase()+' · '+pass.altitude+' m';
     }
+    const atPort=Math.hypot(position.x-57,position.z-111)<37;
+    if(atPort)this.mode.textContent='PORTO DO REFÚGIO';
+    for(const island of ISLANDS){
+      if(island.falls&&Math.hypot(position.x-island.x,position.z-island.z)<island.r+36)
+        this.mode.textContent=island.name.toUpperCase();
+    }
     const activeContract=game.contracts.active[0];
     const contractKey=activeContract?.[0];
     const contract=contractKey?CONTRACTS[contractKey]:null;
@@ -260,7 +266,9 @@ export class UI {
       :`FRONTEIRA · ${frontierTarget.label} · pressione F para lançar fogo e use Q para esquivar.`;
     const tip=document.getElementById('quest-hint');
     if(tip){
-      const islandHint=game.islandActivities?.hint(position);
+      const islandHint=atPort&&!game.training.active&&!contractTarget
+        ?'Véu Azul ao norte · Conchas ao sul. Siga o veleiro azul para o sul.'
+        :game.islandActivities?.hint(position);
       tip.textContent=islandHint??'';
       if(!islandHint)tip.textContent=this.questGuide.textContent;
       tip.classList.toggle('island-tip',!!islandHint);
@@ -299,9 +307,9 @@ export class UI {
     if(mobileInteract)mobileInteract.textContent=nearNpc?'FALAR':nearWild?(calm.mood==='tranquilo'?'CARINHO':'ESPERAR'):dragon.riding?'DESCER':'MONTAR';
     const slowButton=document.querySelector('[data-hold="shift"]');
     if(slowButton)slowButton.textContent=dragon.riding?'TURBO':'DEVAGAR';
-    this.drawMap(position,target,dragon.yaw,missions,game.enemies,game.villagers,game.contracts,game.discovery,game.wildDragons,game.mountain,game.expedition,game.frontier);
+    this.drawMap(position,target,dragon.yaw,missions,game.enemies,game.villagers,game.contracts,game.discovery,game.wildDragons,game.mountain,game.expedition,game.frontier,world.harbor);
   }
-  drawMap(position,target,yaw,missions,enemies,villagers,contracts,discovery,wildDragons,mountain=null,expedition=null,frontier=null){
+  drawMap(position,target,yaw,missions,enemies,villagers,contracts,discovery,wildDragons,mountain=null,expedition=null,frontier=null,harbor=null){
     const ctx=this.ctx,W=this.mini.width,H=this.mini.height;
     // Keep the distant objective inside the radar when island separation grows.
     const objectiveRange=target?Math.hypot(target.x-position.x,target.z-position.z):0;
@@ -312,6 +320,18 @@ export class UI {
     if(position.x>650){ctx.beginPath();ctx.arc(mx(1042),my(3),176*s,0,Math.PI*2);ctx.fill();ctx.stroke();}
     else for(const island of ISLANDS){ctx.beginPath();ctx.arc(mx(island.x),my(island.z),island.r*s,0,Math.PI*2);ctx.fill();ctx.stroke();}
     ctx.strokeStyle='rgba(232,250,255,.13)';ctx.beginPath();ctx.moveTo(W/2,0);ctx.lineTo(W/2,H);ctx.moveTo(0,H/2);ctx.lineTo(W,H/2);ctx.stroke();
+    if(position.x<650&&harbor){
+      ctx.save();ctx.strokeStyle='#ffdc9c';ctx.lineWidth=2.3;
+      ctx.beginPath();ctx.moveTo(mx(45),my(73));ctx.lineTo(mx(66),my(107));
+      ctx.moveTo(mx(43),my(123));ctx.lineTo(mx(75),my(103));ctx.stroke();
+      for(const {pose,route} of harbor.boats){
+        ctx.save();ctx.translate(mx(pose.x),my(pose.z));ctx.rotate(-pose.yaw);
+        ctx.fillStyle=route.color===0x315d9c?'#79caff':'#fff6cc';
+        ctx.beginPath();ctx.moveTo(0,4);ctx.lineTo(-2,-2);ctx.lineTo(2,-2);ctx.closePath();ctx.fill();
+        ctx.restore();
+      }
+      ctx.restore();
+    }
     if(position.x>650&&mountain){
       // Mark both mouths without replacing the current mission target.
       ctx.save();

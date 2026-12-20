@@ -1,3 +1,10 @@
+## Porto do Refúgio e ilhas das águas
+
+- O caminho de pedra a sudeste da vila leva ao antigo píer, agora ligado a um cais caminhável com dois armazéns, guindaste, carga, lanternas e dois atracadouros. Três veleiros navegam com esteiras, velas coloridas e colisões móveis. As embarcações são parte do cenário.
+- Ao norte do Refúgio, procure as duas quedas da Ilha do Véu Azul. Passe a 10–22 m acima do solo junto à Lira das Águas e aperte E em voo. Ao sul, siga a rota do barco azul até a Ilha das Conchas. Pouse junto à Rosa dos Ventos e aperte E montado.
+- As três quedas verticais reutilizam a textura animada das cascatas. A vegetação distante usa o carregamento gradual do arquipélago. O jogo mantém os sete marcos e desafios anteriores e salva os dois novos sem alterar a campanha.
+- A validação inclui teste de caminhada no porto, deslocamento e colisão da frota, quedas, descobertas e salvamento no Chromium.
+
 ## Montanhas da Sombra — Galerias de voo e Feira do Refúgio
 
 - Dois corredores sobre o mar atravessam novas cristas rochosas. Na região das Montanhas, siga a linha turquesa no norte (Gruta das Marés, 176 m) ou a dourada no sul (Galeria do Sol, 152 m). Ambas as entradas aceitam voo nos dois sentidos.

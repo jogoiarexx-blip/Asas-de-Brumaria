@@ -59,7 +59,21 @@ try{
     const subject=group.npcs.find(n=>n.spec.id==='iara');
     const pos=subject.root.position;
     const beforeX=pos.x,beforeZ=pos.z;
-    const player={x:pos.x+2.2,z:pos.z+1.8};
+    // Patrol phases vary with GLB load time. Pick a walkable approach where
+    // Iara is independently known to be the closest villager, even near Tavi.
+    let player=null,margin=0;
+    for(let i=0;i<16;i++){
+      const x=pos.x+2*Math.cos(i*Math.PI/8),z=pos.z+2*Math.sin(i*Math.PI/8);
+      if(!world.walkable(x,z))continue;
+      let gap=Infinity;
+      for(const other of group.npcs){
+        if(other===subject)continue;
+        const p=other.root.position;
+        gap=Math.min(gap,Math.hypot(p.x-x,p.z-z)-2);
+      }
+      if(gap>margin){player={x,z};margin=gap;}
+    }
+    if(!player)throw Error('Sem posição de conversa ao lado de Iara');
     group.update(.1,70,player,true);
     const interaction={
       stopped:Math.hypot(pos.x-beforeX,pos.z-beforeZ)<1e-6,

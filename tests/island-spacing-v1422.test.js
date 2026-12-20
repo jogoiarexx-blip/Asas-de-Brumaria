@@ -17,10 +17,10 @@ test('layout v3 aumenta tanto as ilhas quanto todas as distâncias costeiras',()
  assert.equal(ISLAND_SPACING,1.75);
  assert.equal(PREVIOUS_ISLAND_SPACING,1.5);
  assert.equal(ISLAND_SIZE_SCALE,1.18);
- assert.equal(ISLANDS.length,7);
+ assert.equal(ISLANDS.length,9);
  assert.equal(ISLANDS[0].x,0);
  assert.equal(ISLANDS[0].r,83*1.18);
- for(const island of ISLANDS){
+ for(const island of ISLANDS.slice(0,7)){
   const old=ORIGINAL_ISLAND_CENTERS[island.name];
   assert.equal(island.x,old.x*ISLAND_SPACING+islandOffset(island.name).x);
   assert.equal(island.z,old.z*ISLAND_SPACING+islandOffset(island.name).z);
@@ -28,10 +28,7 @@ test('layout v3 aumenta tanto as ilhas quanto todas as distâncias costeiras',()
  }
  for(let i=0;i<ISLANDS.length;i++)for(let j=i+1;j<ISLANDS.length;j++){
   const a=ISLANDS[i],b=ISLANDS[j];
-  const oldA=ORIGINAL_ISLAND_CENTERS[a.name],oldB=ORIGINAL_ISLAND_CENTERS[b.name];
-  const originalCenterDist=Math.hypot(oldA.x-oldB.x,oldA.z-oldB.z);
   const coastalGap=Math.hypot(a.x-b.x,a.z-b.z)-a.r-b.r;
-  const oldGap=originalCenterDist*PREVIOUS_ISLAND_SPACING-oldA.r-oldB.r;
   assert.ok(Math.abs(coastalGap-coastGap(a,b))<1e-8);
   assert.ok(coastalGap>230,`${a.name} / ${b.name}: costas muito próximas`);
  }

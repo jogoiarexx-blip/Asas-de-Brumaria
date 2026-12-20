@@ -67,7 +67,7 @@ try{
  assert.equal(final.map,2048);
  assert.equal(final.normal,2048);
  assert.equal(final.tier,'desktop');
- assert.ok(final.uvCount>=7,'all seven island meshes should have continuous UVs');
+ assert.ok(final.uvCount>=9,'all nine island meshes should have continuous UVs');
  assert.deepEqual(errors,[],'no missing image or WebGL shader errors');
  await page.screenshot({path:'artifacts/terreno-polyhaven-cc0-alta-resolucao.png'});
  console.log('POLYHAVEN_CC0_TEXTURES_REAL_WEBGL_PASS',JSON.stringify({result,after,final}));

@@ -9,7 +9,7 @@ export function textureTier(quality){return quality==='quality'?'desktop':'mobil
 export function terrainKind(island){
   if(island?.biome==='ash')return 'ash';
   if(island?.biome==='crystal')return 'crystal';
-  if(island?.name==='Atol Esquecido')return 'beach';
+  if(island?.name==='Atol Esquecido'||island?.name==='Ilha das Conchas')return 'beach';
   if(island?.name==='Ilha do Farol'||island?.name==='Ilha da Névoa')return 'stone';
   return 'meadow';
 }

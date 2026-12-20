@@ -1,3 +1,6 @@
+import {onDeck,DECK_Y,clearHarborPath} from './HarborRoutes.js';
+import {buildHarbor,updateHarbor} from './Harbor.js';
+import {buildSeaFalls,updateSeaFalls} from './SeaFalls.js';
 import {updateSurf} from './SeaFoam.js';
 import {buildMarket} from './VillageMarket.js';
 import {buildRefugeCoast} from './RefugeCliffs.js';
@@ -75,8 +78,8 @@ export class World {
     for (const island of ISLANDS) h=Math.max(h,this.islandHeight(island,x,z));
     return h;
   }
-  groundHeightAt(x,z,radius=0) { return surfaceHeightAt(this.heightAt(x,z),x,z,this.surfaces,radius); }
-  walkable(x,z) { if(x>650&&this.mountainRegion)return this.mountainRegion.heightAt(x,z)>1;return ISLANDS.some(i=>Math.hypot(x-i.x,z-i.z) < i.r*.92 && this.islandHeight(i,x,z)>1); }
+  groundHeightAt(x,z,radius=0) { const h=surfaceHeightAt(this.heightAt(x,z),x,z,this.surfaces,radius);return onDeck(x,z)?Math.max(DECK_Y,h):h; }
+  walkable(x,z) { if(onDeck(x,z))return true;if(x>650&&this.mountainRegion)return this.mountainRegion.heightAt(x,z)>1;return ISLANDS.some(i=>Math.hypot(x-i.x,z-i.z) < i.r*.92 && this.islandHeight(i,x,z)>1); }
   clearanceAt(x,z,radius=1) { return obstacleCeiling(x,z,radius,this.obstacleGrid); }
   addObstacle(x,y,z,radius,height,type){
     const obstacle={x,z,radius,bottom:y,top:y+height,type};
@@ -133,7 +136,10 @@ export class World {
     this.buildClouds(); this.buildSeabirds(); this.buildPollen();
     this.buildCoastRocks(); this.buildPier();
     buildRefugeCoast(this);
-    this.buildCascades(); this.buildLanternGlow();
+    this.buildCascades();
+    this.harbor=buildHarbor(this);
+    this.buildLanternGlow();
+    this.seaFalls=ISLANDS.filter(i=>i.falls).map(i=>buildSeaFalls(this,i));
   }
   makeWaterTexture() {
     const canvas=document.createElement('canvas');canvas.width=384;canvas.height=384;
@@ -182,6 +188,7 @@ export class World {
       const x=island.x+Math.cos(a)*d,z=island.z+Math.sin(a)*d;
       if(island.name==='Ilha do Refúgio' && x>-22 && x<32 && z>-28 && z<34) continue;
       const y=this.heightAt(x,z);if(y<3)continue;
+      if(island.falls&&(d<22||Math.abs(x-island.x)<18&&(z-island.z)*island.falls>island.r*.55))continue;
       if(rand()<.76)this.addTree(x,y,z,.7+rand()*1.25,island.name);
       else this.addRock(x,y,z,.8+rand()*1.5,island.name);
     }
@@ -429,11 +436,15 @@ export class World {
   // Batch static vegetation into five draw groups instead of thousands of scene meshes.
   // The collision volumes remain identical to the procedural v0.7 terrain.
   addTree(x,y,z,size=1,island='Ilha do Refúgio') {
-    this.forestTrees.push({x,y,z,size,island,palette:Math.floor(rand()*leafPalette.length)});
+    const palette=Math.floor(rand()*leafPalette.length);
+    if(island==='Ilha do Refúgio'&&clearHarborPath(x,z))return;
+    this.forestTrees.push({x,y,z,size,island,palette});
     this.addObstacle(x,y,z,.82*size,5.2*size,'tree');
   }
   addRock(x,y,z,size,island='Ilha do Refúgio') {
-    this.forestRocks.push({x,y,z,size,island,palette:rand()>.5?0x829087:0x6c807a,rotation:rand()*6});
+    const palette=rand()>.5?0x829087:0x6c807a,rotation=rand()*6;
+    if(island==='Ilha do Refúgio'&&clearHarborPath(x,z))return;
+    this.forestRocks.push({x,y,z,size,island,palette,rotation});
     this.addObstacle(x,y,z,1.18*size,1.2*size,'rock');
   }
   flushFoliage(only=ISLANDS[0]) {
@@ -645,7 +656,9 @@ export class World {
       const rnd=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
       const tint=island.biome==='ash'?0x4a4340:island.biome==='crystal'?0x6f8fa3:0x878b84;
       for(let i=0;i<perIsland;i++){
-        const stack=i<2,angle=rnd()*Math.PI*2;
+        const stack=i<2;
+        let angle=rnd()*Math.PI*2;
+        if(island.falls&&Math.sin(angle)*island.falls>.9)angle+=Math.PI;
         const radius=island.r*(stack?1.2+rnd()*.1:.965+rnd()*.1);
         const x=island.x+Math.cos(angle)*radius,z=island.z+Math.sin(angle)*radius;
         const width=stack?2.3+rnd()*1.3:.7+rnd()*1.25,height=stack?9+rnd()*7:.6+rnd()*1.3;
@@ -917,6 +930,8 @@ export class World {
     // Two directional wave frequencies encoded in one tiled bump/albedo map.
     // Color responds to the existing sun/weather rather than adding costly reflections.
     this.tide.value=time;
+    updateHarbor(this.harbor,time,this.natureFocus);
+    updateSeaFalls(this.seaFalls,time,this.natureFocus);
     this.waterTexture.offset.x=(time*.005)%1;this.waterTexture.offset.y=(time*.0027)%1;
     const seaLight=THREE.MathUtils.clamp(this.sun.intensity/2.65,.22,1.15);
     this.water.material.color.setRGB(.075+.07*seaLight,.27+.11*seaLight,.37+.13*seaLight);

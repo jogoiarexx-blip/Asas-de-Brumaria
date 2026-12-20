@@ -1,6 +1,6 @@
 import {LANDMARKS} from './Discovery.js';
 
-/** Seven optional, one-time island challenges. No mandatory story gate. */
+/** Optional, one-time island challenges. No mandatory story gate. */
 export const ISLAND_TASKS=Object.freeze([
   {label:'Inspeção do Refúgio',hint:'Explore o marco a pé e pressione E.',type:'walk'},
   {label:'Voo das Cascatas',hint:'Passe voando a baixa altitude e pressione E.',type:'low'},
@@ -8,13 +8,16 @@ export const ISLAND_TASKS=Object.freeze([
   {label:'Planagem na Névoa',hint:'Plane devagar perto do marco e pressione E.',type:'glide'},
   {label:'Arrancada do Atol',hint:'Acelere no ar e pressione E.',type:'boost'},
   {label:'Pouso dos Cristais',hint:'Pouse montado perto do marco e pressione E.',type:'rest'},
-  {label:'Chama das Cinzas',hint:'Chegue voando com energia acima de 50 e pressione E.',type:'charged'}
+  {label:'Chama das Cinzas',hint:'Chegue voando com energia acima de 50 e pressione E.',type:'charged'},
+  {label:'Canto das Águas',hint:'Voe entre 10 e 22 m do solo perto da lira e pressione E.',type:'skim'},
+  {label:'Correio das Conchas',hint:'Pouse perto da rosa dos ventos e pressione E montado.',type:'rest'}
 ]);
 export function activityAllowed(type,state={}){
   const speed=Number.isFinite(state.speed)?state.speed:0;
   const altitude=Number.isFinite(state.altitude)?state.altitude:0;
   switch(type){
     case 'walk':return !state.mounted;
+    case 'skim':return !!state.mounted&&!!state.airborne&&altitude>=10&&altitude<=22;
     case 'low':return !!state.mounted&&!!state.airborne&&altitude>3&&altitude<25&&speed>8;
     case 'high':return !!state.mounted&&!!state.airborne&&altitude>=18;
     case 'glide':return !!state.mounted&&!!state.airborne&&speed>=6&&speed<=16;
