@@ -35,7 +35,7 @@ try{
    manager.updateFocus({x:510,z:0},[near,remote]);await drain();
    const swapped={near:first.map.image.width,far:second.map.image.width};
    manager.setQuality('balanced');await drain();
-   const balanced={far:second.map.image.width,normal:second.normalMap,
+   const balanced={far:second.map.image.width,normalIsNeutral:second.normalMap===manager.neutralNormal,
      highRemoved:![...manager.loading.keys()].some(x=>x.includes('_desktop'))};
    return {noEagerLoad,originalPlaceholder,maxFlight,initial,swapped,balanced,
      uploads,loads,evictions:manager.stats.evictions};
@@ -46,7 +46,7 @@ try{
  assert.deepEqual([data.initial.near,data.initial.far,data.initial.normal],[2048,512,2048]);
  assert.deepEqual([data.swapped.near,data.swapped.far],[512,2048]);
  assert.equal(data.balanced.far,1024);
- assert.equal(data.balanced.normal,null);
+ assert.equal(data.balanced.normalIsNeutral,true,'automatic quality changes must retain the neutral normal map to avoid shader recompilation');
  assert.equal(data.balanced.highRemoved,true);
  assert.ok(data.evictions>=2);
  console.log('TERRAIN_ISLAND_DISTANCE_QUEUE_PASS',JSON.stringify(data));
