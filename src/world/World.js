@@ -1,3 +1,4 @@
+import {updateSurf} from './SeaFoam.js';
 import {buildMarket} from './VillageMarket.js';
 import {buildRefugeCoast} from './RefugeCliffs.js';
 import {batchRigidMeshes} from '../utils/rigBatch.js';
@@ -921,15 +922,7 @@ export class World {
     this.water.material.color.setRGB(.075+.07*seaLight,.27+.11*seaLight,.37+.13*seaLight);
     this.water.material.bumpScale=.105+Math.sin(time*.35)*.022;
     if(this.scene.fog?.color)this.waterSkyTint.value.copy(this.scene.fog.color);
-    // One wave amplitude update per island; no particles or extra draw calls.
-    for(const [id,bands] of this.coastByIsland){
-      const fade=this.coastFade.get(id)??1;
-      for(let i=0;i<bands.length;i++){
-        const surge=Math.sin(time*1.3+i*1.9);
-        bands[i].position.y=surge*.045;
-        bands[i].material.opacity=fade*(i===0?.32:.2)*(.76+.24*surge);
-      }
-    }
+    updateSurf(this.coastByIsland,this.coastFade,time);
     if(this.fire)this.fire.scale.y=1+Math.sin(time*9)*.16;
     // Detalhes acompanham as casas quando elas viram impostor ao longe.
     if(this.market)this.market.visible=!this.natureFocus||Math.hypot(this.natureFocus.x,this.natureFocus.z)<190;
