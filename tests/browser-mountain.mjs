@@ -122,6 +122,31 @@ try{
   });
   assert.equal(crossing.paths.length,4);
 
+  const survey=await run('Bandos, pinhais e descobertas nos ninhos',()=>{
+    const g=window.__brumariaQAGame,d=g.dragon,w=g.mountain.wildlife;
+    const start=d.group.position.clone(),yaw=d.yaw,speed=d.speed,points=g.progression.points;
+    if(!w.trees.isInstancedMesh||w.trees.count<500||w.groups.flat().length!==6)
+      throw Error('Pinhal ou bandos incompletos');
+    if(g.mountain.obstacles.filter(o=>o.type==='tree').length!==w.trees.count)
+      throw Error('Colisores dos pinheiros ausentes');
+    d.airborne=true;d.speed=17;
+    for(let i=0;i<2;i++)for(let step=0;step<43;step++){
+      const {x,y,z,yaw}=w.leaders[i];
+      d.group.position.set(x+12*Math.sin(yaw),y,z+12*Math.cos(yaw));
+      d.yaw=yaw;g.updateExpedition(.05);
+    }
+    if(g.progression.points!==points+2)throw Error('Vigília não concluída');
+    for(const {x,y,z} of w.nests){
+      d.group.position.set(x,y+9,z);g.updateExpedition(.05);g.updateExpedition(.05);
+    }
+    if(w.nests.some(n=>n.signal.visible)||g.progression.points!==points+4||g.expedition.phase!=='boats')
+      throw Error('Descobertas ou recompensa dos ninhos incorretas');
+    d.group.position.copy(start);d.yaw=yaw;d.speed=speed;
+    return {trees:w.trees.count,earned:g.progression.points-points,...g.survey.snapshot()};
+  });
+  assert.deepEqual(survey.nests,[true,true,true]);
+  assert.deepEqual(survey.flocks,[true,true]);
+
   const ships=await run('Combate verdadeiro: afundar 3 barcos com dois tiros cada',()=>{
     const g=window.__brumariaQAGame;
     const shoot=target=>{
@@ -184,6 +209,7 @@ try{
   const restore=await run('Restaurar campanha da montanha ao recarregar',async()=>{
     const g=window.__brumariaQAGame;
     if(g.expedition.phase!=='boss'||g.expedition.boatsSunk!==3)throw Error('Save perdeu barcos e chefe');
+    if(!g.survey.flocks.every(Boolean)||!g.survey.nests.every(Boolean))throw Error('Save perdeu as descobertas das montanhas');
     if(g.dragon.group.position.x>650)throw Error('Save distante não voltou ao portal');
     await g.loadMountain();
     g.dragon.airborne=true;
@@ -218,12 +244,16 @@ try{
 
   const returnTrip=await run('Voltar pelo portal e receber recompensa uma única vez',()=>{
     const g=window.__brumariaQAGame,base=g.progression.points;
+    const trees=g.mountain.obstacles.filter(o=>o.type==='tree');
+    let disposed=false;
+    g.mountain.wildlife.trees.addEventListener('dispose',()=>{disposed=true;});
     g.dragon.group.position.set(712,55,35);g.dragon.airborne=true;
     g.updateExpedition(.05);
     if(g.inMountain||g.expedition.phase!=='complete'||g.progression.points!==base+3)
       throw Error('Expedição não finalizou ou premiação inválida');
     g.updateExpedition(.05);
     if(g.progression.points!==base+3)throw Error('Prêmio da expedição duplicado');
+    if(!disposed||trees.some(o=>g.world.obstacles.includes(o)))throw Error('O pinhal permaneceu após o retorno');
     const success={phase:g.expedition.phase,added:g.progression.points-base,unloaded:g.mountain===null&&!g.world.obstacles.some(o=>o.type==='cave')};
     if(!g.saveGame())throw Error('Conquista não foi salva');
     return success;

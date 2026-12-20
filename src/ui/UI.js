@@ -2,6 +2,7 @@ import { ISLANDS, QUEST_DEFS } from '../world/config.js';
 import {MOUNTAIN_PORTAL} from '../systems/ExpeditionRules.js';
 import {shouldThrottleHUD} from '../systems/PerformanceBudget.js';
 import {bondProgress,BOND_PERKS,BOND_LEVELS} from '../systems/Progression.js';
+import {FLOCKS,REVEAL_RADIUS} from '../systems/MountainSurvey.js';
 import {headingToObjective,missionNextStep,shouldShowMountainHint} from '../systems/ObjectiveGuidance.js';
 import {SPECIES,SKILLS} from '../systems/Progression.js';
 import {CONTRACTS} from '../systems/VillageContracts.js';
@@ -202,10 +203,11 @@ export class UI {
     this.updateQuest(missions);
     if(game.inMountain){
       const exp=game.expedition;
-      this.questIndex.textContent='EXPEDIÇÃO · MONTANHAS';
-      this.questTitle.textContent=exp.phase==='boats'?'FROTA DOS SAQUEADORES':exp.phase==='boss'?'O DRAGÃO COLOSSAL':'REGRESSO AO REFÚGIO';
+      this.questIndex.textContent=game.survey.status;
+      this.questTitle.textContent=exp.phase==='boats'?'FROTA DOS SAQUEADORES':exp.phase==='boss'?'O DRAGÃO COLOSSAL':exp.phase==='complete'?'EXPLORAÇÃO LIVRE':'REGRESSO AO REFÚGIO';
       this.questDesc.textContent=exp.phase==='boats'?`Destrua os 3 barcos inimigos com fogo · ${exp.boatsSunk}/3 afundados (2 acertos por barco).`:
         exp.phase==='boss'?`Enfrente o dragão gigante · resistência ${exp.bossHealth}/12 · desvie das bolas de fogo.`:
+        exp.phase==='complete'?'Siga os bandos por 2 s e procure ovos nas clareiras. Saída a oeste.':
         'Retorne pelo portal a oeste para completar a expedição e receber +3 pontos.';
       this.questProgress.replaceChildren();
       const total=exp.phase==='boss'?12:3,done=exp.phase==='boats'?exp.boatsSunk:exp.phase==='boss'?12-exp.bossHealth:3;
@@ -261,12 +263,18 @@ export class UI {
       carriedIndex:missions.carriedIndex,rescueHold:missions.rescueHold,
       nearestEnemyHealth:enemyForGuide?.health,inMountain:game.inMountain,expeditionPhase:game.expedition.phase,
       bossHealth:game.expedition.bossHealth,activeContract:contractTarget,activeContractType:contractKey,training:game.training.active});
+    if(game.inMountain&&game.expedition.phase==='complete'){
+      this.questGuide.textContent=game.survey.flocks.includes(false)?'Acompanhe cada seta colorida por 2 s, a até 34 m do líder.':
+        game.survey.nests.includes(false)?'Procure círculos dourados sobre os pinhais a oeste, norte e sudeste.':'Exploração concluída · Volte pelo portal a oeste.';
+    }
     if(frontierTarget)this.questGuide.textContent=frontierTarget.kind==='relic'
       ?`FRONTEIRA · ${frontierTarget.label} · ${frontierTarget.remaining} pendente(s) · atravesse em voo.`
       :`FRONTEIRA · ${frontierTarget.label} · pressione F para lançar fogo e use Q para esquivar.`;
     const tip=document.getElementById('quest-hint');
     if(tip){
-      const islandHint=atPort&&!game.training.active&&!contractTarget
+      const islandHint=game.inMountain
+        ?(game.bossAttackState.warned||game.bossCounterTime>0?null:game.survey.hint)
+        :atPort&&!game.training.active&&!contractTarget
         ?'Véu Azul ao norte · Conchas ao sul. Siga o veleiro azul para o sul.'
         :game.islandActivities?.hint(position);
       tip.textContent=islandHint??'';
@@ -361,6 +369,22 @@ export class UI {
         for(const end of [pass.west,pass.east]){
           ctx.beginPath();ctx.arc(mx(end),my(pass.z),3,0,Math.PI*2);ctx.stroke();
         }
+      }
+      const wildlife=mountain.wildlife;
+      if(wildlife){
+        wildlife.leaders.forEach(({x,z,yaw},i)=>{
+          ctx.save();ctx.translate(mx(x),my(z));ctx.rotate(-yaw);
+          ctx.strokeStyle=FLOCKS[i].ink;ctx.lineWidth=2.4;
+          if(wildlife.survey.flocks[i])ctx.globalAlpha=.4;
+          ctx.beginPath();ctx.moveTo(-5,3);ctx.lineTo(0,-3);ctx.lineTo(5,3);ctx.stroke();
+          ctx.restore();
+        });
+        wildlife.nests.forEach(({x,z},i)=>{
+          const seen=wildlife.survey.nests[i];
+          if(!seen&&Math.hypot(position.x-x,position.z-z)>REVEAL_RADIUS)return;
+          ctx.strokeStyle=seen?'#a3d7bd':'#ffdf86';ctx.lineWidth=2;
+          ctx.beginPath();ctx.arc(mx(x),my(z),seen?2:4,0,Math.PI*2);ctx.stroke();
+        });
       }
       ctx.restore();
       ctx.fillStyle='#ffb5a6';mountain.boats.forEach((boat,i)=>{if(expedition?.boatHealth[i]<=0)return;ctx.fillRect(mx(boat.position.x)-4,my(boat.position.z)-2,8,4);});

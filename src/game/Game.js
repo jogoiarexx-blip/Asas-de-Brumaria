@@ -47,6 +47,7 @@ import {projectileLimit} from '../systems/PerformanceBudget.js';
 import {projectileAdmission} from '../systems/ProjectilePolicy.js';
 import {WildBonds} from '../systems/WildBonds.js';
 import {WildDragons} from '../entities/WildDragons.js';
+import {MountainSurvey} from '../systems/MountainSurvey.js';
 import {ExpeditionProgress,MOUNTAIN_PORTAL,MOUNTAIN_ENTRY,shouldLoadMountain,shouldEnterMountain,shouldExitMountain,shouldHoldMountainGate,shouldUnloadMountain} from '../systems/ExpeditionRules.js';
 import {readGPUSettings,writeGPUSettings,chooseContextOptions,describeRenderer} from '../systems/GPUSettings.js';
 import {bossAttackStep,bossAttackPattern,bossShotDirections,bossPatternLabel} from '../systems/MountainCombat.js';
@@ -83,6 +84,7 @@ export class Game {
     this.graphics.resolutionScale=this.gpuPrefs.resolution;this.graphics.shadowsAllowed=this.gpuPrefs.shadows;this.graphics.apply();
     this.initGPUOptions();this.updateGraphicsLabel();
     this.saveSystem=new SaveSystem();this.savedData=this.saveSystem.read();
+    this.survey=new MountainSurvey(this.savedData?.survey);
     this.expedition=new ExpeditionProgress(this.savedData?.expedition);this.mountain=null;this.mountainLoading=null;this.inMountain=false;this.bossAttackState={elapsed:0,warned:false};this.bossAttackCount=0;this.bossWarnedPattern=null;this.bossCounterTime=0;this._bossVolleyVector=new THREE.Vector3();this._bossShotDirection=new THREE.Vector3();this._bossPredicted=new THREE.Vector3();this._groundContactPosition=new THREE.Vector3();this.gateLoadingWarned=false;this.gateWarned=false;this.gateMustLeave=false;this.mountainRetryUntil=0;
     this.portal=this.makeMountainPortal();
     this.progression=new Progression(this.savedData?.progression);this.autoSaveTime=0;this.lastSaveOk=null;
@@ -508,7 +510,7 @@ export class Game {
     const payload={version:1,layoutVersion:3,islandLayoutVersion:2,portalVersion:2,savedAt:new Date().toISOString(),mission:this.missions.snapshot(),progression:this.progression.snapshot(),
       frontier:this.frontier.snapshot(),grottoes:[...this.coast.found],
       contracts:this.contracts.snapshot(),weather:this.weather.snapshot(),dayNight:this.dayNight.snapshot(),discoveries:this.discovery.snapshot(),
-      wildBonds:this.wildBonds.snapshot(),expedition:this.expedition.snapshot(),islandActivities:this.islandActivities.snapshot(),
+      wildBonds:this.wildBonds.snapshot(),expedition:this.expedition.snapshot(),survey:this.survey.snapshot(),islandActivities:this.islandActivities.snapshot(),
       player:{x:p.x,y:p.y,z:p.z,yaw:this.dragon.yaw,health:this.health,energy:this.dragon.energy,mounted:this.dragon.riding,airborne:this.dragon.airborne,heroX:h.x,heroZ:h.z}};
     this.lastSaveOk=this.saveSystem.write(payload);
     if(manual)this.ui.toast(this.lastSaveOk?(this.coast.anchor?'Partida salva. A retomada será no ponto de entrada.':'Partida salva neste navegador.'):'Não foi possível salvar: armazenamento indisponível.');
@@ -605,8 +607,10 @@ export class Game {
   async loadMountain(){
     if(this.mountain||this.mountainLoading||this.elapsed<this.mountainRetryUntil)return this.mountainLoading;
     this.mountainLoading=(async()=>{
-      const {MountainRegion}=await import('../world/MountainRegion.js');
-      const chunk=new MountainRegion(this.scene,this.world,this.expedition);
+      const [{MountainRegion},{MountainWildlife}]=await Promise.all([
+        import('../world/MountainRegion.js'),import('../world/MountainWildlife.js')
+      ]);
+      const chunk=new MountainRegion(this.scene,this.world,this.expedition,region=>new MountainWildlife(region,this.survey));
       // v1.6.0: a região fica oculta enquanto texturas e shaders são preparados;
       // o portão já segura o jogador até `this.mountain` existir.
       chunk.root.visible=false;
@@ -624,6 +628,7 @@ export class Game {
   }
   unloadMountain(){
     if(!this.mountain||this.inMountain)return;
+    this.survey.resetTracking();
     this.mountain.setBossWarning(false);this.mountain.unload();this.mountain=null;
   }
   updateExpedition(dt){
@@ -655,7 +660,10 @@ export class Game {
         this.dragon.group.position.set(MOUNTAIN_ENTRY.x,Math.max(47,pos.y),MOUNTAIN_ENTRY.z);
         this.dragon.airborne=true;this.dragon.speed=Math.max(15,this.dragon.speed);
         this._camTarget?.copy(this.dragon.group.position);
-        this.ui.toast('NOVA REGIÃO: MONTANHAS DA SOMBRA! Destrua os barcos inimigos.',6);this.saveGame();
+        this.ui.toast(this.expedition.phase==='boats'?'Montanhas da Sombra · Destrua os barcos ou siga os bandos sobre a mata.':
+          this.expedition.phase==='boss'?'Montanhas da Sombra · O dragão colossal ainda vigia os picos.':
+          'Montanhas da Sombra · Explore os pinhais e as galerias.',6);
+        this.saveGame();
       }
       // Keep the dynamically imported chunk cached near the gateway, then free its GPU resources.
       if(this.mountain&&shouldUnloadMountain(pos))this.unloadMountain();
@@ -673,6 +681,14 @@ export class Game {
       // refresh() is called only when progression changes; no repeated scene
       // writes on every frame while exploring the streaming region.
       this.mountain.update(dt,this.elapsed,this.dragon.group.position);
+      if(this.inMountain&&this.mountain.wildlife){
+        const {leaders,nests}=this.mountain.wildlife;
+        const event=this.survey.update(dt,this.dragon,leaders,nests);
+        if(event){
+          if(event.reward)this.progression.grant(event.reward);
+          this.audio.play('complete');this.ui.toast(event.message,5);this.saveGame();
+        }
+      }
     }
     this.bossCounterTime=Math.max(0,this.bossCounterTime-dt);
     const boss=this.mountain?.boss;
