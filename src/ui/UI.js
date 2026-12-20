@@ -227,7 +227,7 @@ export class UI {
     if(this.pulseStatus)this.pulseStatus.textContent=game.pulseCooldown>0?`H · PODER ${game.pulseCooldown.toFixed(1)}s`:'H · PODER PRONTO';
     const ground=Math.max(-.9,world.heightAt(dragon.group.position.x,dragon.group.position.z));
     this.altitude.textContent=`ALT ${Math.max(0,Math.round(dragon.group.position.y-ground))} m`;
-    const position=dragon.riding?dragon.group.position:hero.group.position;
+    const position=game.coast?.room?game.coast.anchor:dragon.riding?dragon.group.position:hero.group.position;
     if(game.inMountain&&dragon.riding){
       const pass=game.mountain?.passes?.find(p=>position.x>p.west-60&&position.x<p.east+60&&Math.abs(position.z-p.z)<32);
       if(pass&&position.y<pass.altitude+26)this.mode.textContent=pass.name.toUpperCase()+' · '+pass.altitude+' m';
@@ -307,7 +307,23 @@ export class UI {
     if(mobileInteract)mobileInteract.textContent=nearNpc?'FALAR':nearWild?(calm.mood==='tranquilo'?'CARINHO':'ESPERAR'):dragon.riding?'DESCER':'MONTAR';
     const slowButton=document.querySelector('[data-hold="shift"]');
     if(slowButton)slowButton.textContent=dragon.riding?'TURBO':'DEVAGAR';
-    this.drawMap(position,target,dragon.yaw,missions,game.enemies,game.villagers,game.contracts,game.discovery,game.wildDragons,game.mountain,game.expedition,game.frontier,world.harbor);
+    const action=game.coast?.action();
+    if(action){
+      this.interaction.classList.remove('hidden');
+      this.interaction.textContent='E · '+action.label;
+      if(mobileInteract)mobileInteract.textContent=action.tap;
+    }
+    const boat=game.coast?.boat,room=game.coast?.room;
+    if(boat||room){
+      this.mode.textContent=(room?.spec??boat.spec).name.toUpperCase();
+      this.waypoint.textContent=room?'E · VOLTAR À VILA':game.coast.hint();
+      this.speed.textContent=boat?Math.round(Math.abs(boat.pose.speed)*3.6)+' km/h':'INTERIOR';
+      this.altitude.textContent=boat?'GRUTAS '+game.coast.found.size+'/2':'A PÉ';
+      this.dodgeStatus.textContent=boat?'S · RÉ':'E · SAIR';
+      if(this.pulseStatus)this.pulseStatus.textContent=boat?'A/D · VIRAR   W · ACELERAR':'WASD · ANDAR';
+      if(tip){tip.textContent=room?room.spec.tip:'Atravesse as quedas de água do Véu Azul e das Conchas. E para voltar ao cais.';tip.classList.add('island-tip');}
+    }
+    this.drawMap(position,boat||room?null:target,boat?boat.pose.yaw+Math.PI:dragon.yaw,missions,game.enemies,game.villagers,game.contracts,game.discovery,game.wildDragons,game.mountain,game.expedition,game.frontier,world.harbor);
   }
   drawMap(position,target,yaw,missions,enemies,villagers,contracts,discovery,wildDragons,mountain=null,expedition=null,frontier=null,harbor=null){
     const ctx=this.ctx,W=this.mini.width,H=this.mini.height;
@@ -324,6 +340,10 @@ export class UI {
       ctx.save();ctx.strokeStyle='#ffdc9c';ctx.lineWidth=2.3;
       ctx.beginPath();ctx.moveTo(mx(45),my(73));ctx.lineTo(mx(66),my(107));
       ctx.moveTo(mx(43),my(123));ctx.lineTo(mx(75),my(103));ctx.stroke();
+      ctx.fillStyle='#ffcb69';
+      for(const {pose} of harbor.launches){
+        ctx.fillRect(mx(pose.x)-2.5,my(pose.z)-2.5,5,5);
+      }
       for(const {pose,route} of harbor.boats){
         ctx.save();ctx.translate(mx(pose.x),my(pose.z));ctx.rotate(-pose.yaw);
         ctx.fillStyle=route.color===0x315d9c?'#79caff':'#fff6cc';

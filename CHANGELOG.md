@@ -1,3 +1,10 @@
+## Vida no porto e grutas das marés
+
+- A pé, aproxime-se das pontas dos dois atracadouros. Use E para pilotar a Gaivota, mais ágil, ou a Faísca, mais rápida. W acelera, S freia e engata a ré, A/D viram e E retorna ao cais. As lanchas usam os mesmos eixos do controle e da tela de toque. Os veleiros continuam nas rotas comerciais.
+- Dois pescadores trabalham no porto. As quatro casas do Refúgio têm interiores com móveis, colisões e pistas sobre as ilhas. Pressione E à porta para entrar e E novamente para sair.
+- Passe de lancha ou em voo baixo pelas cachoeiras do Véu Azul e das Conchas. A Gruta do Prisma e a Gruta do Âmbar valem um ponto de treinamento cada, uma única vez. As duas têm fundo fechado.
+- Ao salvar em uma casa ou lancha, a partida retoma na porta ou no cais, com as descobertas preservadas.
+
 ## Porto do Refúgio e ilhas das águas
 
 - O caminho de pedra a sudeste da vila leva ao antigo píer, agora ligado a um cais caminhável com dois armazéns, guindaste, carga, lanternas e dois atracadouros. Três veleiros navegam com esteiras, velas coloridas e colisões móveis. As embarcações são parte do cenário.

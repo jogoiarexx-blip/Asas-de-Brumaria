@@ -1,9 +1,12 @@
+import {GROTTOES} from '../systems/CoastalTravel.js';
+import {tideCave} from './TideCaves.js';
 import * as THREE from 'three';
 import {coastMesh} from './CoastMesh.js';
 
 // The headlands face Refúgio. Local +Z points out to sea.
 export function buildSeaFalls(world,island){
   const {piece,face,finish}=coastMesh(),sign=island.falls;
+  const cave=GROTTOES.find(g=>g.island===island.name);
   const origin=island.z+sign*island.r;
   const positions=[],uvs=[],indices=[],foam=[];
   const heights=sign>0?[16,31,23,36,19]:[12,18,26,16,11];
@@ -40,12 +43,20 @@ export function buildSeaFalls(world,island){
       }
       continue;
     }
+    // The main cascade lands on the cave roof, crosses its lip, then
+    // falls a second time. The other northern stream stays unobstructed.
+    const ledge=x===cave.offset;
     const start=positions.length/3;
     let distance=0,py=h+.42,pz=-12;
     for(let j=0;j<=22;j++){
       const t=Math.max(0,j-2)/20;
-      const z=j<2?-12+j*6:t*7.5;
-      const y=h+.42-(h+1.6)*t*t;
+      let z=j<2?-12+j*6:t*7.5;
+      let y=h+.42-(h+1.6)*t*t;
+      if(ledge&&j>2){
+        const a=Math.min(1,(j-2)/8),b=Math.max(0,(j-12)/10);
+        z=4*a+16.7*Math.max(0,Math.min(1,(j-10)/2))+4*b;
+        y=16.7+(h+.42-16.7)*(1-a*a)-17.9*b*b;
+      }
       const w=2.16+.36*t+.68*t**6;
       distance+=Math.hypot(y-py,z-pz);py=y;pz=z;
       for(let k=0;k<=4;k++){
@@ -59,7 +70,7 @@ export function buildSeaFalls(world,island){
     }
     for(let k=0;k<30;k++){
       const a=k*2.4,r=.8+(k%7)*.53;
-      foam.push(x+Math.cos(a)*r,Math.sin(a)*.2+.15,7.5+Math.sin(a)*r*.75);
+      foam.push(x+Math.cos(a)*r,Math.sin(a)*.2+.15,(ledge?24.7:7.5)+Math.sin(a)*r*.75);
     }
   }
   const root=new THREE.Group();root.name='QUEDAS_'+island.name;
@@ -67,7 +78,7 @@ export function buildSeaFalls(world,island){
   const geo=new THREE.BufferGeometry();
   geo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
   geo.setAttribute('uv',new THREE.Float32BufferAttribute(uvs,2));geo.setIndex(indices);
-  const veil=new THREE.Mesh(geo,world.cascades.material);veil.renderOrder=2;
+  const veil=new THREE.Mesh(geo,world.cascades.material.clone());veil.renderOrder=2;
   const mistGeo=new THREE.BufferGeometry();
   mistGeo.setAttribute('position',new THREE.Float32BufferAttribute(foam,3));
   const spray=new THREE.Points(mistGeo,new THREE.PointsMaterial({
@@ -76,13 +87,17 @@ export function buildSeaFalls(world,island){
   }));
   spray.renderOrder=3;
   root.add(finish('FALÉSIA'),veil,spray);world.scene.add(root);
-  return {root,veil,spray,streams:streams.length};
+  const gem=tideCave(world,root,cave);
+  return {root,veil,spray,gem,cave,streams:streams.length};
 }
 export function updateSeaFalls(falls,time,eye){
-  for(const {root,spray} of falls){
+  for(const {root,spray,gem,cave,veil} of falls){
     const distance=eye?Math.hypot(eye.x-root.position.x,eye.z-root.position.z):Infinity;
     root.visible=distance<680;
     spray.visible=distance<230;
+    if(root.visible)gem.rotation.y=time*1.35;
+    const near=eye&&Math.abs(eye.x-cave.x)<10&&Math.abs(eye.z-cave.z)<34&&eye.y<14;
+    veil.material.opacity=near?.36:.92;
     if(spray.visible){
       spray.position.y=.2*Math.sin(time*4.4);
       spray.material.size=2.8+.52*Math.sin(time*3.7);

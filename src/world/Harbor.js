@@ -1,3 +1,4 @@
+import {buildPortLife,updatePortLife} from './PortLife.js';
 import * as THREE from 'three';
 import {coastMesh} from './CoastMesh.js';
 import {DOCKS,DECK_Y,PORT_YAW,portPoint,SEA_ROUTES,sailPose} from './HarborRoutes.js';
@@ -112,12 +113,13 @@ export function buildHarbor(world){
     const mast=world.addObstacle(0,-.2,0,.4,8.7,'mast');mast.moving=true;
     return {root,hull,wake,body,mast,route,pose:{}};
   });
-  const harbor={quay,boats};
+  const harbor={quay,boats,...buildPortLife(world)};
   updateHarbor(harbor,0);
   return harbor;
 }
 
 export function updateHarbor(harbor,time,eye){
+  updatePortLife(harbor,time,eye);
   harbor.quay.visible=!eye||Math.hypot(eye.x-57,eye.z-111)<440;
   for(const {root,hull,wake,body,mast,route,pose} of harbor.boats){
     const {x,y,z,yaw}=sailPose(route,time,pose);

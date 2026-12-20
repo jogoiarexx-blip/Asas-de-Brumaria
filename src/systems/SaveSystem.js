@@ -1,3 +1,4 @@
+import {readGrottoes} from './CoastalTravel.js';
 import {PREVIOUS_ISLAND_SPACING,migrateLegacyMapPoint,migrateSeparatedIslandPoint} from '../world/IslandLayout.js';
 import {normalizeWildBonds} from './WildBonds.js';
 import {normalizeExpedition,MOUNTAIN_PORTAL} from './ExpeditionRules.js';
@@ -43,6 +44,7 @@ export function normalizeSave(payload){
     expedition:normalizeExpedition(payload.expedition),
     frontier:normalizeFrontier(payload.frontier),
     islandActivities:{completed:bools(payload.islandActivities?.completed,LANDMARKS.length)},
+    grottoes:readGrottoes(payload.grottoes),
     discoveries:{found:LANDMARKS.filter((_,i)=>normalizeDiscoveries(payload.discoveries)[i]).map(m=>m.id)},
     player:{x:finite(dragon.x,-700,1450,8),y:finite(p.y,2.7,110,4),z:finite(dragon.z,-640,640,7),yaw:finite(p.yaw,-Math.PI*4,Math.PI*4,-.5),energy:finite(p.energy,0,250,100),health:finite(p.health,1,100,100),mounted:p.mounted===true,airborne:p.airborne===true,heroX:finite(hero.x,-700,660,2),heroZ:finite(hero.z,-700,700,11)},
     savedAt:typeof payload.savedAt==='string'?payload.savedAt:''
