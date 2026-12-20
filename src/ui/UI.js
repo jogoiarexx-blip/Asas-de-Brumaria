@@ -200,20 +200,28 @@ export class UI {
       if(this.bondLabel)this.bondLabel.textContent=info.next===null?`ELO NV ${info.level} · MÁXIMO`:`ELO NV ${info.level} · ${Math.floor(info.xp-info.floor)}/${info.next-info.floor}`;
       if(this.bondBar)this.bondBar.style.width=Math.round(info.fraction*100)+'%';
     }
-    this.updateQuest(missions);
     if(game.inMountain){
-      const exp=game.expedition;
-      this.questIndex.textContent=game.survey.status;
-      this.questTitle.textContent=exp.phase==='boats'?'FROTA DOS SAQUEADORES':exp.phase==='boss'?'O DRAGÃO COLOSSAL':exp.phase==='complete'?'EXPLORAÇÃO LIVRE':'REGRESSO AO REFÚGIO';
-      this.questDesc.textContent=exp.phase==='boats'?`Destrua os 3 barcos inimigos com fogo · ${exp.boatsSunk}/3 afundados (2 acertos por barco).`:
-        exp.phase==='boss'?`Enfrente o dragão gigante · resistência ${exp.bossHealth}/12 · desvie das bolas de fogo.`:
-        exp.phase==='complete'?'Siga os bandos por 2 s e procure ovos nas clareiras. Saída a oeste.':
-        'Retorne pelo portal a oeste para completar a expedição e receber +3 pontos.';
-      this.questProgress.replaceChildren();
+      const exp=game.expedition,counts=game.survey.status;
       const total=exp.phase==='boss'?12:3,done=exp.phase==='boats'?exp.boatsSunk:exp.phase==='boss'?12-exp.bossHealth:3;
-      for(let i=0;i<total;i++){const dot=document.createElement('div');dot.className='quest-tick'+(i<done?' done':'');this.questProgress.append(dot);}
-    }else if(this.lastMountain){this.lastStage=-1;this.updateQuest(missions);}
-    this.lastMountain=game.inMountain;
+      const key=exp.phase+'|'+done+'|'+counts;
+      if(key!==this.lastMountain||this.questIndex.textContent!==counts){
+        this.lastMountain=key;
+        this.questIndex.textContent=counts;
+        this.questTitle.textContent=exp.phase==='boats'?'FROTA DOS SAQUEADORES':exp.phase==='boss'?'O DRAGÃO COLOSSAL':exp.phase==='complete'?'EXPLORAÇÃO LIVRE':'REGRESSO AO REFÚGIO';
+        const objective=exp.phase==='boats'?`Destrua os barcos com fogo · ${exp.boatsSunk}/3 afundados (2 acertos por barco).`:
+          exp.phase==='boss'?`Enfrente o dragão gigante · resistência ${exp.bossHealth}/12 · desvie das bolas de fogo.`:
+          exp.phase==='complete'?'Montanhas libertadas. Saída a oeste.':
+          'Retorne pelo portal a oeste para completar a expedição e receber +3 pontos.';
+        const wings=game.survey.flocks.includes(false)?' Vigília das Asas · Siga cada seta colorida por 2 s.':'';
+        const eggs=game.survey.nests.includes(false)?' Berçários da Bruma · Voe baixo nos círculos dourados.':'';
+        this.questDesc.textContent=objective+wings+eggs;
+        this.questProgress.replaceChildren();
+        for(let i=0;i<total;i++){const dot=document.createElement('div');dot.className='quest-tick'+(i<done?' done':'');this.questProgress.append(dot);}
+      }
+    }else{
+      if(this.lastMountain){this.lastStage=-1;this.lastMountain=null;}
+      this.updateQuest(missions);
+    }
     this.weatherPill.textContent=game.weather.mode.label+(dragon.riding&&dragon.airborne&&dragon.windDrift>.1?` · RAJADAS ${dragon.windDrift.toFixed(1)}m/s`:``);
     this.clockPill.textContent=`DIA ${game.dayNight.state.day} · ${game.dayNight.clock}`;
     this.expeditionStatus.textContent=`MARCOS ${game.discovery.total}/${LANDMARKS.length} · AMIZADES ${game.wildBonds.total}/3`;
