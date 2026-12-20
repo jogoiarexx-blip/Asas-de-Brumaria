@@ -1,3 +1,4 @@
+import {mkdirSync,writeFileSync} from 'node:fs';
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
 
@@ -80,6 +81,51 @@ try{
     'mounted dragon does not steer into camera heading: '+JSON.stringify(result));
   assert.ok(result.dragonNorth.z<-3&&result.dragonNorth.heading.z<-.9,JSON.stringify(result));
   assert.ok(result.dragonBrake.speed<5,'S must still brake the airborne dragon');
+  // Fly the real training state through each gate and test the full
+  // obstacle grid, including scenery outside the coastal mesh.
+  const coast=await page.evaluate(async()=>{
+    const g=window.__cameraQAGame;
+    const {moveFlightWithCollisions}=await import('./src/utils/spatialSweep.js');
+    const {training,world,dragon}=g;
+    const shore=g.scene.getObjectByName('PENHASCOS_DO_REFUGIO');
+    const lamp=world.villageLamps.find(l=>l.name==='LUZ_DO_PORTO');
+    world.setNightGlow(0);
+    const day=lamp.material.emissiveIntensity;
+    world.setNightGlow(1);
+    const lit=lamp.material.emissiveIntensity>day;
+    const blocked=[];
+    g.progression.circuits=1;
+    g.ui.stable.classList.remove('hidden');
+    g.ui.renderStable(g);
+    document.getElementById('train-coast').click();
+    if(!training.active||training.mode!=='coast')throw Error('Rota indisponível no estábulo');
+    const before=g.progression.points;
+    dragon.riding=true;dragon.airborne=true;dragon.speed=24;
+    const gates=training.definition.checkpoints;
+    for(const [i,[x,y,z]] of gates.entries()){
+      if(i>0){
+        const [a,b,c]=gates[i-1];
+        const hit=moveFlightWithCollisions({x:a,y:b,z:c},{x:x-a,y:y-b,z:z-c},
+          1.15,1.65,world.obstacleGrid,(u,v)=>world.groundHeightAt(u,v,1.15));
+        if(hit.blockedHorizontal||hit.blockedVertical)blocked.push(i);
+      }
+      dragon.group.position.set(x,y,z);
+      training.update(2,i*2,dragon);
+    }
+    g.camera.position.set(-20,24,101);
+    g.camera.lookAt(-66,20,83);
+    g.renderer.render(g.scene,g.camera);
+    const image=g.renderer.domElement.toDataURL('image/png').split(',')[1];
+    return {image,blocked,lit,triangles:shore.geometry.attributes.position.count/3,
+      completed:!training.active&&training.progress===8,reward:g.progression.points-before};
+  });
+  mkdirSync('artifacts',{recursive:true});
+  writeFileSync('artifacts/arco-do-refugio.png',Buffer.from(coast.image,'base64'));
+  delete coast.image;
+  assert.deepEqual(coast.blocked,[]);
+  assert.ok(coast.lit&&coast.completed&&coast.triangles>0&&coast.triangles<12000,JSON.stringify(coast));
+  assert.equal(coast.reward,2);
+  console.log('REFUGE_COAST_PASS',JSON.stringify(coast));
   assert.deepEqual(errors,[],'Browser/WebGL console errors');
   console.log('CAMERA_RELATIVE_BROWSER_PASS',JSON.stringify(result));
 }catch(error){

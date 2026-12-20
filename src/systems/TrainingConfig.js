@@ -5,6 +5,9 @@ export const CIRCUITS=Object.freeze({
     checkpoints:[[37,24,-30],[-22,27,-43],[-35,25,29]]},
   advanced:{label:'CIRCUITO DA TEMPESTADE',seconds:80,reward:2,minSpeed:18,
     checkpoints:[[55,30,-51],[98,43,-35],[106,49,52],[12,38,88],[-48,32,29]]},
+  coast:{label:'ROTA DOS PENHASCOS',seconds:105,reward:2,minSpeed:10,
+    checkpoints:[[78,28,-58],[109,20,-20],[107,32,38],[70,42,81],
+      [4,26,109],[-66,20,83],[-104,30,20],[-91,38,-49]]},
   // Fase extra de exploração: conecta as duas ilhas inéditas.
   // As sete balizas criam uma rota de longa distância, com tempo suficiente
   // para procurar as costas e pousar sem ultrapassar a física original.

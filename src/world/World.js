@@ -1,3 +1,4 @@
+import {buildRefugeCoast} from './RefugeCliffs.js';
 import {batchRigidMeshes} from '../utils/rigBatch.js';
 import * as THREE from 'three';
 import { ISLANDS } from './config.js';
@@ -110,6 +111,7 @@ export class World {
     this.flushFoliage();
     this.buildCoastalDetails(); this.buildWildGrass(); this.buildWildflowers(); this.buildBiomeAccents(); this.buildVillage(); this.buildVillageProps(); this.buildClouds(); this.buildSeabirds(); this.buildPollen();
     this.buildCoastRocks(); this.buildPier();
+    buildRefugeCoast(this);
     this.buildCascades(); this.buildLanternGlow();
   }
   makeWaterTexture() {
