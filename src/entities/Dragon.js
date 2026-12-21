@@ -6,6 +6,7 @@ import {inspectLanding,flightCollisionResponse} from './LandingPhysics.js';
 import {flightContactPose} from './FlightContact.js';
 import {terrainAttitude,terrainTraction,visualContactHeight} from './TerrainResponse.js';
 import {flightPhase, liftBlend} from './flightMath.js';
+import {diveStrength,descentTarget,carrySpeed,thermalLift,skimStrength} from './FlightFlow.js';
 import {airflowTarget,airflowSpeed} from './Airflow.js';
 import {wingPose} from './wingPose.js';
 import {cameraRelativeMove,shortestYawDelta,steeringTraction} from '../game/cameraMovement.js';
@@ -48,6 +49,7 @@ export class Dragon {
     this.group.position.set(8,world.groundHeightAt(8,7,1.65)+2.55,7);
     this.yaw=-.5;this.speed=0;this.airborne=false;this.riding=false;this.energy=100;this.fireCooldown=0;
     this.wings=[];this.tail=[];this.legs=[];this.forelegs=[];this.windStrength=0;this.windDrift=0;this.speciesId='furia_noite';this.stats=null;
+    this.resetFlow();
     this.takeoffTime=0;this.landingTimer=0;this.verticalVelocity=0;this.steerInput=0;this.turnAxis=0;this.bank=0;this.pose='ground';this.attackTime=0;this.hurtTime=0;this.dodgeRemaining=0;this.dodgeCooldown=0;this.dodgeSide=1;this.impactCooldown=0;this.impactPulse=0;this.impactKick=0;this.contactPulse=0;this.contactKind=null;this.contactSpeed=0;this.createModel();
   }
   createModel() {
@@ -373,8 +375,11 @@ export class Dragon {
     this.dodgeSide=attempt.side;
     return true;
   }
-  mount() { this.riding=true;this.speed=0;this.steerInput=0;this.turnAxis=0; }
-  dismount() { this.riding=false;this.dodgeRemaining=0;this.speed=0;this.airborne=false;this.verticalVelocity=0;this.takeoffTime=0;this.bank=0;this.steerInput=0;this.turnAxis=0; }
+  resetFlow(){
+    this.dive=0;this.reserve=0;this.lift=0;this.skim=0;
+  }
+  mount() { this.resetFlow();this.riding=true;this.speed=0;this.steerInput=0;this.turnAxis=0; }
+  dismount() { this.resetFlow();this.riding=false;this.dodgeRemaining=0;this.speed=0;this.airborne=false;this.verticalVelocity=0;this.takeoffTime=0;this.bank=0;this.steerInput=0;this.turnAxis=0; }
   update(dt,input,time) {
     this.fireCooldown=Math.max(0,this.fireCooldown-dt);
     this.impactCooldown=Math.max(0,this.impactCooldown-dt);
@@ -401,7 +406,9 @@ export class Dragon {
         ?(go?THREE.MathUtils.clamp(shortestYawDelta(this.yaw,targetYaw)/.65,-1,1):0)
         :-horizontalAxis;
       const boost=input.isDown('shift')&&this.energy>4&&(this.airborne||go);
-      const maxSpeed=this.airborne?(boost?(this.stats?.boostSpeed??49):(this.stats?.flightSpeed??31)):(boost?17:(this.stats?.groundSpeed??11));
+      if(!this.airborne)this.resetFlow();
+      const baseSpeed=this.airborne?(boost?(this.stats?.boostSpeed??49):(this.stats?.flightSpeed??31)):(boost?17:(this.stats?.groundSpeed??11));
+      const maxSpeed=baseSpeed+this.reserve;
       const facing=relative&&go?steeringTraction(shortestYawDelta(this.yaw,targetYaw)):1;
       const effort=relative?Math.min(1,Math.max(.18,direction.strength)):Math.min(1,Math.max(.15,-travel));
       const targetSpeed=go?maxSpeed*effort*facing:(brake?0:(this.airborne?9:0));
@@ -411,7 +418,7 @@ export class Dragon {
       this.yaw+=this.turnAxis*turnSpeed*dt;
       this.yaw=Math.atan2(Math.sin(this.yaw),Math.cos(this.yaw));
       const forward=this.forward();
-      const up=input.isDown('space'),down=input.isDown('ctrl');
+      const up=input.isDown('space'),down=!up&&input.isDown('ctrl','z');
       if(up&&!this.airborne){
         this.airborne=true;this.takeoffTime=0;this.landingTimer=0;
         if(this.world.walkable(this.group.position.x,this.group.position.z)){
@@ -431,17 +438,23 @@ export class Dragon {
         // Sweep vertical and horizontal motion together. Testing only the old Y
         // let a dragon enter the column while climbing or diving in one frame.
         this.takeoffTime+=dt;
-        const floorBefore=this.world.groundHeightAt(this.group.position.x,this.group.position.z,1.15)+2.58;
-        const clearance=this.group.position.y-floorBefore;
+        const startY=this.group.position.y;
+        const ground=this.world.groundHeightAt(this.group.position.x,this.group.position.z,1.15);
+        const water=ground<-.9;
+        const clearance=startY-Math.max(2.7,ground+2.58);
+        this.dive=down&&travel<-.5&&this.takeoffTime>.8?diveStrength(clearance,this.speed):0;
+        this.lift=water&&!down&&!brake?thermalLift(this.group.position,this.speed):0;
         const rawTarget=airflowTarget({airborne:true,speed:this.speed,height:clearance,up,down});
         // Reduce sudden vertical changes when approaching solid ground; landing
         // speed and collision checks remain authoritative in inspectLanding.
-        const desired=down&&clearance<9?Math.max(-7,rawTarget):rawTarget;
+        const desired=down?descentTarget(rawTarget,this.dive,clearance,water):
+          up?rawTarget+this.lift*.42:(this.lift||rawTarget);
         this.verticalVelocity=approach(this.verticalVelocity,desired,dt*(up?65:down?51:44));
         const attemptedVertical=this.verticalVelocity;
         const moved=moveFlightWithCollisions(this.group.position,
           {x:horizontal.x,y:this.verticalVelocity*dt,z:horizontal.z},1.15,1.65,
           this.world.obstacleGrid,(x,z)=>this.world.groundHeightAt(x,z,1.15));
+        this.reserve=carrySpeed(this.reserve,startY-moved.y,this.dive,dt,brake,moved.blockedHorizontal||moved.blockedVertical);
         this.group.position.set(moved.x,moved.y,moved.z);
         const impact=flightCollisionResponse({speed:this.speed,
           blockedHorizontal:moved.blockedHorizontal,blockedVertical:moved.blockedVertical,
@@ -464,6 +477,7 @@ export class Dragon {
             walkable:(x,z)=>this.world.walkable(x,z),
             clearanceAt:(x,z,r)=>this.world.clearanceAt(x,z,r)});
           if(!up&&landing.safe){
+            this.resetFlow();
             this.airborne=false;this.takeoffTime=0;this.verticalVelocity=0;this.landingTimer=.52;
             this.contactPulse=1;this.contactKind='landing';this.contactSpeed=this.speed;
           }else if(this.airborne){
@@ -486,12 +500,17 @@ export class Dragon {
       }
       this.group.position.y=clamp(this.group.position.y,
         Math.max(2.7,this.world.groundHeightAt(this.group.position.x,this.group.position.z,1.15)+2.58),110);
+      if(this.group.position.y<=2.7&&this.verticalVelocity<0)this.verticalVelocity=0;
+      this.skim=this.airborne&&this.group.position.y<6?skimStrength(this.speed,this.group.position.y,
+        this.world.groundHeightAt(this.group.position.x,this.group.position.z,1.15)):0;
       if(boost){this.energy=Math.max(0,this.energy-(this.stats?.drain??17)*dt);}else{this.energy=Math.min(this.stats?.maxEnergy??100,this.energy+(this.stats?.regen??12)*dt);}
       const bankGoal=bankTarget(this.turnAxis,this.speed,this.airborne,gust.x)+(this.dodgeRemaining>0?this.dodgeSide*.26:0)+(groundPose?.roll??0);
       this.bank=THREE.MathUtils.damp(this.bank,bankGoal,4.2,dt);
       this.visual.rotation.z=THREE.MathUtils.damp(this.visual.rotation.z,this.bank,5.5,dt);
       this.smoothClimb=THREE.MathUtils.damp(this.smoothClimb??0,this.verticalVelocity,4.8,dt);
-      this.visual.rotation.x=THREE.MathUtils.damp(this.visual.rotation.x,flightPitch(this.smoothClimb,this.airborne)+(up?-.055:down?.045:0)-this.impactKick*.12+(groundPose?.pitch??0),3.9,dt);
+      // The actor faces -Z, so positive local X raises its nose.
+      const pitch=-flightPitch(this.smoothClimb,this.airborne)+.33*this.dive*clamp(this.smoothClimb/30,-1,0);
+      this.visual.rotation.x=THREE.MathUtils.damp(this.visual.rotation.x,pitch-this.impactKick*.12+(groundPose?.pitch??0),5.6,dt);
     } else {
       this.dodgeRemaining=0;
       this.windDrift=0;this.steerInput=0;this.turnAxis=smoothedTurn(this.turnAxis,0,dt);this.bank=THREE.MathUtils.damp(this.bank,0,3,dt);
@@ -507,7 +526,7 @@ export class Dragon {
     }
     this.group.rotation.y=this.yaw;
     const floorNow=Math.max(2.7,this.world.groundHeightAt(this.group.position.x,this.group.position.z,1.65)+2.58);
-    this.pose=flightPhase(this.airborne,this.takeoffTime,this.group.position.y-floorNow,this.verticalVelocity<-.8,this.landingTimer);
+    this.pose=this.skim>0?'cruise':flightPhase(this.airborne,this.takeoffTime,this.group.position.y-floorNow,this.verticalVelocity<-.8,this.landingTimer);
     this.eyeGlowMaterial.emissiveIntensity=.25+(this.attackTime>0?.52:0)+
       (this.hurtTime>0?.42:0)+(this.airborne?.08:0);
     const wingLift=liftBlend(this.airborne,this.takeoffTime,this.landingTimer);
@@ -515,7 +534,7 @@ export class Dragon {
     // Apply squash *and* gait bob once at the end; a second assignment previously erased it.
     const bob=this.riding?Math.sin(time*(3+this.speed*.07))*(this.airborne?.11:.025):Math.sin(time*2)*.09;
     for(const {wing,elbow,tip,side} of this.wings){
-      const pose=wingPose({time,side,phase:this.pose,speed:this.speed,bank:this.bank,wingLift,climbing:this.verticalVelocity});
+      const pose=wingPose({time,side,phase:this.pose,speed:this.speed,bank:this.bank,wingLift,climbing:this.verticalVelocity,dive:this.dive,skim:this.skim});
       wing.rotation.z=THREE.MathUtils.damp(wing.rotation.z,pose.shoulder-side*contact.wingFold,7,dt);
       wing.rotation.x=THREE.MathUtils.damp(wing.rotation.x,pose.twist,5,dt);
       wing.rotation.y=THREE.MathUtils.damp(wing.rotation.y,pose.sweep,5,dt);

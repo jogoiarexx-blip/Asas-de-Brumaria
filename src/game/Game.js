@@ -1,3 +1,4 @@
+import {FlightTrails} from '../world/FlightTrails.js';
 import {CoastalLife} from './CoastalLife.js';
 import * as THREE from 'three';
 import { Input } from './Input.js';
@@ -115,6 +116,7 @@ export class Game {
     this.dragonAssetUI.onReset=()=>this.speciesModels.select(this.progression.species);
     this.enemies=new EnemySquad(this.scene,this.world);
     this.frontier=new FrontierActivities(this.scene,this.world,this.savedData?.frontier);
+    this.flightTrails=new FlightTrails(this.scene);
     this.effects=new Effects(this.scene);this.pulseCooldown=0;this.wingAudioTime=0;
     this.applySceneQuality();
     this.contracts=new VillageContracts(this.savedData?.contracts,this.dayNight.state.day);
@@ -657,6 +659,7 @@ export class Game {
       }else this.gateLoadingWarned=false;
       if(this.mountain&&!this.gateMustLeave&&shouldEnterMountain(pos,riding)&&this.missions.stage>=3){
         this.inMountain=true;this.expedition.inRegion=true;
+        this.dragon.resetFlow();this.dragon.verticalVelocity=0;
         this.dragon.group.position.set(MOUNTAIN_ENTRY.x,Math.max(47,pos.y),MOUNTAIN_ENTRY.z);
         this.dragon.airborne=true;this.dragon.speed=Math.max(15,this.dragon.speed);
         this._camTarget?.copy(this.dragon.group.position);
@@ -669,6 +672,7 @@ export class Game {
       if(this.mountain&&shouldUnloadMountain(pos))this.unloadMountain();
     }else if(shouldExitMountain(pos,riding)){
       this.inMountain=false;this.expedition.inRegion=false;this.gateMustLeave=true;
+      this.dragon.resetFlow();this.dragon.verticalVelocity=0;
       this.dragon.group.position.set(MOUNTAIN_PORTAL.returnX,Math.max(45,pos.y),MOUNTAIN_PORTAL.returnZ);
       this._camTarget?.copy(this.dragon.group.position);
       if(this.expedition.completeReturn()){
@@ -1183,11 +1187,12 @@ export class Game {
     this._camTarget??=lookAt.clone();
     this._camTarget.lerp(lookAt,smoothFollow(airborne?4.0:6.2,dt));
     this.camera.lookAt(this._camTarget);
-    const fov=riding?67+Math.min(this.dragon.speed*.24,11):67;
+    const fov=riding?67+Math.min(this.dragon.speed*.24,11)+this.dragon.dive*4:67;
     this.camera.fov=THREE.MathUtils.damp(this.camera.fov,fov,3,dt);this.camera.updateProjectionMatrix();
   }
   resetPosition(respawn=false){
     this.coast?.leave();
+    this.dragon.resetFlow();this.dragon.verticalVelocity=0;
     if(this.inMountain){this.inMountain=false;this.expedition.inRegion=false;this.unloadMountain();}
     const x=8,z=7;this.dragon.group.position.set(x,this.world.groundHeightAt(x,z)+2.58,z);
     this.dragon.yaw=-.5;this.dragon.turnAxis=0;this.dragon.speed=0;this.dragon.airborne=false;this.dragon.energy=Math.max(35,this.dragon.energy);
@@ -1368,9 +1373,10 @@ export class Game {
       this.dragon.setWind(this.weather.mode.wind);
       this.world.natureWeatherWind=this.weather.mode.wind;
       this.dragon.update(dt,this.input,this.elapsed);
+      this.flightTrails.update(dt,this.elapsed,this.dragon,this.graphics.tier);
       this.pulseCooldown=Math.max(0,this.pulseCooldown-dt);
       this.wingAudioTime=Math.max(0,this.wingAudioTime-dt);
-      if(this.dragon.riding&&this.dragon.airborne&&this.dragon.speed>12&&this.wingAudioTime===0){
+      if(this.dragon.riding&&this.dragon.airborne&&this.dragon.speed>12&&this.dragon.dive<=.1&&!this.dragon.skim&&this.wingAudioTime===0){
         this.audio.play('wingbeat');this.wingAudioTime=1.05+Math.min(.7,20/this.dragon.speed);
       }
       const observer=this.dragon.riding?this.dragon.group.position:this.hero.group.position;

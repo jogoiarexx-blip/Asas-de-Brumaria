@@ -15,7 +15,7 @@
   <div id="hud">
     <div class="hud-top">
       <div class="brand"><span class="brand-icon">◆</span><div><strong>BRUMÁRIA</strong><small>ELO DOS DRAGÕES</small></div></div>
-      <div class="top-pills"><span id="mode-pill">EXPLORAÇÃO</span><span id="clock-pill">10:19</span><details id="hud-options" class="hud-options"><summary aria-label="Mostrar opções e ajuda do jogo" title="Opções, atalhos e indicadores">☰ <span>MENU</span></summary><div class="hud-options-panel"><strong>OPÇÕES E AJUDA</strong><span id="weather-pill">CÉU ABERTO</span><span id="fps-pill">60 FPS</span><span id="controller-status" aria-live="polite">TECLADO / TOQUE</span><button id="gpu-toggle" type="button" title="Preferência de GPU, resolução e sombras">⚙ VÍDEO</button><button id="pause-hud" type="button" title="Pausar o jogo (Esc)">⏸ PAUSAR · ESC</button><button id="save-export-hud" type="button">EXPORTAR SAVE</button><button id="quality-toggle" type="button" title="Alternar qualidade gráfica">GRÁFICOS: AUTO · G</button><p><b>WASD</b> mover · <b>Espaço</b> subir · <b>Ctrl</b> descer · <b>F</b> fogo · <b>H</b> onda elemental · <b>Q</b> esquiva · <b>E</b> interagir · <b>Shift</b> turbo · <b>V</b> câmera · <b>T</b> estábulo · <b>Esc</b> pausar e modo foto</p></div></details></div>
+      <div class="top-pills"><span id="mode-pill">EXPLORAÇÃO</span><span id="clock-pill">10:19</span><details id="hud-options" class="hud-options"><summary aria-label="Mostrar opções e ajuda do jogo" title="Opções, atalhos e indicadores">☰ <span>MENU</span></summary><div class="hud-options-panel"><strong>OPÇÕES E AJUDA</strong><span id="weather-pill">CÉU ABERTO</span><span id="fps-pill">60 FPS</span><span id="controller-status" aria-live="polite">TECLADO / TOQUE</span><button id="gpu-toggle" type="button" title="Preferência de GPU, resolução e sombras">⚙ VÍDEO</button><button id="pause-hud" type="button" title="Pausar o jogo (Esc)">⏸ PAUSAR · ESC</button><button id="save-export-hud" type="button">EXPORTAR SAVE</button><button id="quality-toggle" type="button" title="Alternar qualidade gráfica">GRÁFICOS: AUTO · G</button><p><b>WASD</b> mover · <b>Espaço</b> subir · <b>Z ou Ctrl</b> descer · <b>W + Z</b> mergulhar · <b>F</b> fogo · <b>H</b> onda elemental · <b>Q</b> esquiva · <b>E</b> interagir · <b>Shift</b> turbo · <b>V</b> câmera · <b>T</b> estábulo · <b>Esc</b> pausar e modo foto</p></div></details></div>
     </div>
     <div class="mission-card"><div class="eyebrow"><span class="pulse"></span> OBJETIVO <span id="quest-index">01 / 04</span></div><h2 id="quest-title">A PRIMEIRA CONEXÃO</h2><div id="quest-progress"></div><details id="mission-extra"><summary>VER DETALHES</summary><p id="quest-desc">Aproxime-se do dragão e monte nele.</p><div id="quest-guide" aria-live="off">SIGA O OBJETIVO MARCADO NO MAPA</div></details><div id="quest-hint" aria-live="off">Siga o objetivo no mapa</div></div>
     <div class="map-panel"><div class="map-head"><span>MAPA DAS ILHAS</span><span class="map-north">N ↑</span></div><canvas id="mini-map" width="160" height="160" aria-label="Minimapa"></canvas><div class="map-footer" id="waypoint">OBJETIVO A 0m</div></div>
@@ -162,9 +162,10 @@
         <div class="menu-footer-left"><span>✦</span> UMA JORNADA DE DRAGÕES <span class="menu-divider">/</span> O CÉU ESPERA POR VOCÊ</div>
         <details class="menu-controls"><summary>COMO JOGAR <span aria-hidden="true">⌄</span></summary>
           <div class="menu-controls-panel">
-            <p><b>WASD</b> Mover · <b>Espaço / Ctrl</b> Subir / descer · <b>E</b> Montar</p>
+            <p><b>WASD</b> Mover · <b>Espaço / Z</b> Subir / descer · <b>E</b> Montar</p>
             <p><b>F</b> Fogo · <b>Q</b> Esquivar · <b>Shift</b> Turbo · <b>T</b> Estábulo</p>
             <p>A pé, use E à porta das casas ou nas pontas do cais. Pilote com W/S e A/D. E retorna ao cais. Procure cristais atrás das cachoeiras.</p>
+            <p>Para mergulhar, segure W + Z em altitude. Voe pelas espirais azuis para ganhar altura. Passe rente à água em velocidade para levantar espuma.</p>
             <p>Compatível com teclado, controle e toque.</p>
           </div>
         </details>

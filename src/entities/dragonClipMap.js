@@ -28,7 +28,7 @@ export function dragonAnimationState(dragon={}){
   if(dragon.attackTime>0)return 'attack';
   if(dragon.pose==='takeoff')return 'takeoff';
   if(dragon.pose==='landing')return 'land';
-  if(dragon.airborne)return dragon.speed<12?'glide':'fly';
+  if(dragon.airborne)return dragon.speed<12||dragon.dive>.1||dragon.skim>0?'glide':'fly';
   if(dragon.riding&&dragon.speed>1.2)return 'walk';
   return 'idle';
 }
