@@ -1,4 +1,5 @@
 import {rockFinish,cloudMaterial,bakeShoals,bakeRipples,seaLightShader} from './Landscape.js';
+import {islandDetail,islandRanges,ShadowCadence} from './RenderBudget.js';
 import {onDeck,DECK_Y,clearHarborPath} from './HarborRoutes.js';
 import {buildHarbor,updateHarbor} from './Harbor.js';
 import {buildSeaFalls,updateSeaFalls} from './SeaFalls.js';
@@ -50,6 +51,8 @@ export class World {
     this.rockMap=this.terrainTextures.sharedPreview('crystal');
     this.surfaceDetail={value:1};
     this.dayStrength={value:1};
+    this.terrainMeshes=[];
+    this.shadowCadence=new ShadowCadence();
     this.detailTier='balanced';this.detailElapsed=Infinity;this.cloudElapsed=Infinity;
     this.cloudTravel=0;this.visibleIslandCount=ISLANDS.length;
     this.cloudWind=1;
@@ -102,6 +105,8 @@ export class World {
     const waterTexture = this.makeWaterTexture();
     this.waterTexture=waterTexture;
     const water = new THREE.Mesh(new THREE.PlaneGeometry(3400,3400,128,128),new THREE.MeshPhongMaterial({color:0x287da2,shininess:120,specular:0xb6ebed,map:waterTexture,bumpMap:waterTexture,bumpScale:.12,transparent:false}));
+    // Shade the sea after opaque terrain so the depth test can reject land.
+    water.renderOrder=900;
     this.water=water;
     bakeShoals(water.geometry,ISLANDS);
     water.rotation.x=-Math.PI/2; water.position.y=-.9; water.receiveShadow=true;scene.add(water);
@@ -186,6 +191,14 @@ export class World {
     const material=new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide});
     this.terrainTextures.register(terrainKind(island),material,island);
     const mesh=new THREE.Mesh(geo,material);mesh.receiveShadow=true;sceneAdd(this.scene,mesh);
+    // All nine islands have the same topology. Share one immutable index
+    // buffer and vary the draw range per island without any GPU re-upload.
+    if(!this.terrainIndex){
+      this.terrainRanges=islandRanges(indices,N,R);
+      this.terrainIndex=new THREE.Uint16BufferAttribute(indices,1);
+    }
+    geo.setIndex(this.terrainIndex);geo.setDrawRange(0,this.terrainRanges[0].count);
+    this.terrainMeshes.push({mesh,island,detail:0});
     // Maintain visual density on larger shores without new draw calls.
     const amount=island.name==='Ilha do Refúgio'?110:45;
     for(let i=0;i<amount;i++) {
@@ -766,22 +779,48 @@ export class World {
       const z=cz+wrappedCloudX(cloud.z-cz,0,0,1);
       for(const puff of cloud.puffs){
         dummy.position.set(x+puff.x*cloud.scale,cloud.y+puff.y*cloud.scale,z+puff.z*cloud.scale);
+        // The shader fades to exactly zero here. Skip invisible ellipsoids
+        // before submitting the one shared cloud batch.
+        if(this.natureFocus){
+          const distance=dummy.position.distanceToSquared(this.natureFocus);
+          if(distance>=448*448||distance<=28*28)continue;
+        }
         dummy.rotation.set(0,0,0);
         dummy.scale.set(puff.sx*cloud.scale,puff.sy*cloud.scale,puff.sz*cloud.scale);
         dummy.updateMatrix();this.cloudMesh.setMatrixAt(index++,dummy.matrix);
       }
     }
+    this.cloudMesh.count=index;
     this.cloudMesh.instanceMatrix.needsUpdate=true;
     this.cloudElapsed=0;
   }
   setDetailQuality(tier){
     this.terrainTextures.setQuality(tier);
     this.detailTier=tier;
+    this.shadowCadence.reset();
     this.surfaceDetail.value=tier==='quality'?2:tier==='economy'?0:1;
     this.detailElapsed=Infinity;
     this.cloudElapsed=Infinity;
     if(this.birdMesh)this.birdMesh.count=Math.min(this.birds.length,natureBudget(tier).birds);
     this.birdUpdateClock=Infinity;this.pollenUpdateClock=Infinity;
+  }
+  prepareShadows(dt,shadowsActive,paused=false){
+    const shadow=this.sun.shadow;
+    shadow.autoUpdate=false;
+    if(this.shadowCadence.refresh(this.sun.target.position,dt,this.detailTier,shadowsActive,paused))
+      shadow.needsUpdate=true;
+  }
+  updateTerrainDetail(observer){
+    for(const entry of this.terrainMeshes){
+      const {island,detail,mesh}=entry;
+      const shore=Math.max(0,Math.hypot(observer.x-island.x,observer.z-island.z)-island.r);
+      const height=Math.max(0,(observer.y??0)-island.h);
+      const next=islandDetail(Math.hypot(shore,height),this.detailTier,detail);
+      if(next===detail)continue;
+      const range=this.terrainRanges[next];
+      mesh.geometry.setDrawRange(range.start,range.count);
+      entry.detail=next;
+    }
   }
   updateDetail(observer,dt=0,flight=null,camera=null){
     if(this.visualStreamingEnabled)this.detailStream.step(1);
@@ -798,6 +837,7 @@ export class World {
     if(this.detailElapsed<(this.detailTier==='economy'?.30:this.detailTier==='balanced'?.20:.15))return;
     this.detailElapsed=0;
     this.natureFocus=observer;
+    this.updateTerrainDetail(observer);
     // Predict the next island from actual movement direction, not the camera.
     // Stream a distant coast/tree batch and its 512px preview in advance.
     const predicted=flight?.airborne?predictFlightIsland(flight.position,flight.direction,

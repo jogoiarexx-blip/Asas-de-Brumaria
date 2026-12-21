@@ -1257,6 +1257,7 @@ export class Game {
         if(this.input.consume('f3'))this.toggleDiagnostics();
         if(this.input.consume('g'))this.cycleGraphics();
         if(this.input.consume('t')||this.input.consume('start'))this.toggleStable();
+        this.world.prepareShadows(realDt,this.graphics.shadowsActive);
         if(this.benchmark.active){
           this.renderer.render(this.scene,this.camera);
           this.updateBenchmark(realDt);
@@ -1280,6 +1281,7 @@ export class Game {
         this.updateCamera(dt);
         this.skyDome.update(this.camera,{sun:this.world.sunOrb,moon:this.dayNight.moon,night:this.dayNight.starMaterial.opacity/.88,time:this.elapsed});
       }
+      this.world.prepareShadows(realDt,this.graphics.shadowsActive,true);
       this.renderer.render(this.scene,this.camera);
       return;
     }
@@ -1442,6 +1444,7 @@ export class Game {
     const night=this.dayNight.starMaterial.opacity/.88;
     this.world.setNightGlow(night);
     this.skyDome.update(this.camera,{sun:this.world.sunOrb,moon:this.dayNight.moon,night,time:this.elapsed});
+    this.world.prepareShadows(realDt,this.graphics.shadowsActive);
     this.renderer.render(this.scene,this.camera);
     const benchmarking=this.benchmark.active;
     if(benchmarking)this.updateBenchmark(realDt);
