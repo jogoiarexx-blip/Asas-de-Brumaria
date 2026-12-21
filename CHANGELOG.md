@@ -1,3 +1,9 @@
+## Rochas, nuvens e oceano de Brumária
+
+- As Montanhas da Sombra ganharam cumes nevados, vegetação nas encostas e rochas com saliências. As falésias, cavernas e montanhas compartilham o mesmo mapa de rocha de 512 px do arquipélago.
+- A água fica mais clara perto da costa e as ondulações se cruzam com o vento. As nuvens mudam com a luz do dia e usam menos amostras no modo econômico.
+- As samambaias balançam com a brisa. Casas, pedras da fogueira, bandos e navios usam menos chamadas de desenho. Velas, mastros e conveses continuam reagindo aos danos de forma independente.
+
 ## Mergulhos, correntes ascendentes e rasantes
 
 - Ganhe altura e segure **W + Z** em voo para mergulhar. No controle, avance e segure LB/L1. No celular, avance com **Descer** pressionado. A velocidade extra depende da altura perdida, chega a 18 m/s e diminui ao nivelar. Frear ou colidir cancela o bônus. Espaço tem prioridade para subir.

@@ -40,6 +40,9 @@ async function moduleWithThree(stub){
  code=code.replace("from '../systems/BossTactics.js'",`from '${bossTactics}'`);
  code=code.replace("from '../systems/ShipSplash.js'",`from '${shipSplash}'`);
  code=code.replace("from './MountainCaves.js'",`from '${new URL('../src/world/MountainCaves.js',import.meta.url).href}'`);
+ const batch=readFileSync(new URL('../src/utils/rigBatch.js',import.meta.url),'utf8')
+   .replace("import * as THREE from 'three';",'const THREE=globalThis.__brumariaMockThree;');
+ code=code.replace("from '../utils/rigBatch.js'",`from 'data:text/javascript;base64,${Buffer.from(batch).toString("base64")}'`);
  globalThis.__brumariaMockThree=stub;
  try{return await import('data:text/javascript,'+encodeURIComponent(code));}finally{delete globalThis.__brumariaMockThree;}
 }

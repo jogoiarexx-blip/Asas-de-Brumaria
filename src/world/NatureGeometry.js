@@ -52,3 +52,24 @@ export function makeTreeCrownGeometry(radius=1,seed=0){
   attr.needsUpdate=true;geometry.computeVertexNormals();geometry.computeBoundingSphere();
   return geometry;
 }
+
+// One reusable rosette. Each frond has a dark base, a curved spine and a
+// pointed sunlit tip. The instance color supplies each island's palette.
+export function fernGeometry(){
+  const xyz=[],rgb=[],indices=[];
+  for(let i=0;i<6;i++){
+    const a=i*Math.PI/3,r=.69+.17*Math.cos(i*2.4),h=.49+.22*Math.sin(i*4);
+    const first=xyz.length/3;
+    for(const [length,width,y,tone] of [[0,0,-.7,.34],[.38,-.17,h*.71,.84],
+      [.42,0,h,1.12],[.38,.17,h*.71,.84],[1,0,h-.24,1.36]]){
+      xyz.push(r*length*Math.cos(a)-width*Math.sin(a),y,r*length*Math.sin(a)+width*Math.cos(a));
+      rgb.push(tone,tone,.84*tone);
+    }
+    for(const n of [0,1,2,0,2,3,2,1,4,2,4,3])indices.push(first+n);
+  }
+  const geometry=new THREE.BufferGeometry();
+  geometry.setAttribute('position',new THREE.Float32BufferAttribute(xyz,3));
+  geometry.setAttribute('color',new THREE.Float32BufferAttribute(rgb,3));
+  geometry.setIndex(indices);geometry.computeVertexNormals();
+  return geometry;
+}

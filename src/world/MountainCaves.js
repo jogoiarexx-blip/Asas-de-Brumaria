@@ -102,6 +102,7 @@ export function buildCaves(THREE,region){
   geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
   geo.computeVertexNormals();
   const mesh=new THREE.Mesh(geo,new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide}));
+  region.world.finishRock?.(mesh.material);
   mesh.name='GALERIAS_DA_SOMBRA';
   region.root.add(mesh);
   region.passes=PASSES;

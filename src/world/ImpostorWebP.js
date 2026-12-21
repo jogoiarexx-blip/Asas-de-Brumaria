@@ -81,6 +81,8 @@ export class IslandImpostorLOD{
       map:this.textures.get(kind),transparent:true,alphaTest:.25,
       depthWrite:false,side:THREE.DoubleSide,fog:true,opacity:1
     });
+    // Flat cutouts have no interior faces to sort.
+    material.forceSinglePass=true;
     const mesh=new THREE.InstancedMesh(this.geometry,material,items.length);
     mesh.frustumCulled=true;mesh.visible=false;mesh.castShadow=false;
     mesh.userData.impostorKind=kind;

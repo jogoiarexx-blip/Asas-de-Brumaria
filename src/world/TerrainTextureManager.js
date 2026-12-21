@@ -76,6 +76,7 @@ export class TerrainTextureManager {
     this.neutralNormal=new THREE.DataTexture(new Uint8Array([128,128,255,255]),1,1);
     this.neutralNormal.needsUpdate=true;
     this.materials=new Map();
+    this.sharedPreviews=new Map();
     this.registrations=new Map(); // island name -> {island,kind,material}
     this.levels=new Map();        // island name -> target LOD
     this.activeKinds=new Set();
@@ -94,8 +95,17 @@ export class TerrainTextureManager {
     this.registrations.set(id,{island:island??null,kind,material});
     if(!material.map){material.map=this.placeholder;material.needsUpdate=true;}
   }
+  // Long-lived low maps in other materials use the regular queue and its
+  // single GPU texture. Their users retain only this shared uniform.
+  sharedPreview(kind){
+    const url=textureFile(kind,'diff','low');
+    if(!this.sharedPreviews.has(url)){
+      this.sharedPreviews.set(url,{kind,uniform:{value:this.loading.get(url)??this.placeholder}});
+    }
+    return this.sharedPreviews.get(url).uniform;
+  }
   _desiredURLs(){
-    const needed=new Set();
+    const needed=new Set(this.sharedPreviews.keys());
     for(const [id,level] of this.levels){
       const item=this.registrations.get(id);
       if(!item||!level)continue;
@@ -218,6 +228,8 @@ export class TerrainTextureManager {
               console.warn('[Terrain CC0] GPU prewarm unavailable; normal renderer fallback.',error?.message??error);
             }
             this.loading.set(job.url,texture);
+            const shared=this.sharedPreviews.get(job.url);
+            if(shared)shared.uniform.value=texture;
             this._attachTexture(job.kind,job.channel,job.tier,texture);
             this.scheduleIdle(()=>this._pruneUnused());
             resolve();
@@ -229,6 +241,7 @@ export class TerrainTextureManager {
   }
   _pruneUnused(){
     const keep=new Set();
+    for(const shared of this.sharedPreviews.values())keep.add(shared.uniform.value);
     for(const entry of this.registrations.values()){
       if(entry.material.map)keep.add(entry.material.map);
       if(entry.material.normalMap)keep.add(entry.material.normalMap);
@@ -292,6 +305,7 @@ export class TerrainTextureManager {
       }
       this._retire(id);
     }
+    for(const shared of this.sharedPreviews.values())this._queueJob(shared.kind,'diff','low',90);
     if(this.queue.length)this._pump();
   }
   /** `relock:true` (troca manual de qualidade ou primeira chamada) redefine se o

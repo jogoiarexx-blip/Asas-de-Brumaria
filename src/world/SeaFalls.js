@@ -86,7 +86,9 @@ export function buildSeaFalls(world,island){
     transparent:true,opacity:.83,depthWrite:false,blending:THREE.AdditiveBlending
   }));
   spray.renderOrder=3;
-  root.add(finish('FALÉSIA'),veil,spray);world.scene.add(root);
+  const cliff=finish('FALÉSIA');
+  world.finishRock(cliff.material);
+  root.add(cliff,veil,spray);world.scene.add(root);
   const gem=tideCave(world,root,cave);
   return {root,veil,spray,gem,cave,streams:streams.length};
 }

@@ -1,6 +1,6 @@
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
-import {mkdirSync} from 'node:fs';
+import {mkdirSync,writeFileSync} from 'node:fs';
 
 mkdirSync('artifacts',{recursive:true});
 const browser=await chromium.launch({headless:true,args:[
@@ -89,6 +89,39 @@ try{
   assert.equal(gate.inMountain,true);
   await page.waitForTimeout(300);
   await page.screenshot({path:'artifacts/mountain-entry.png'});
+
+  await page.waitForFunction(()=>{
+    const w=window.__brumariaQAGame.world;
+    return w.terrainTextures.loading.get('./assets/textures/terrain/crystal_diff_low.webp')===w.rockMap.value;
+  },null,{timeout:45000});
+  const landscape=await page.evaluate(()=>{
+    const {world:w,mountain:m,camera,renderer,scene}=window.__brumariaQAGame;
+    const rocks=[w.coastRocks,m.rocksMesh,m.root.getObjectByName('MACIÇO_DA_SOMBRA'),
+      m.root.getObjectByName('GALERIAS_DA_SOMBRA'),scene.getObjectByName('PENHASCOS_DO_REFUGIO')];
+    for(const rock of rocks){
+      const shader={uniforms:{},vertexShader:'',fragmentShader:''};
+      rock.material.onBeforeCompile(shader);
+      if(shader.uniforms.uStrata!==w.rockMap)throw Error('A rocha perdeu o mapa compartilhado');
+    }
+    if(w.water.material.map!==w.water.material.bumpMap||!w.water.geometry.attributes.shoal)
+      throw Error('Relevo e cor do oceano devem compartilhar a textura');
+    const batches=m.wildlife.batches.flat();
+    if(batches.length!==6||!batches.every(b=>b.isInstancedMesh&&b.count===3))
+      throw Error('Instâncias dos bandos incompletas');
+    const parts=m.boats.map((boat,i)=>{
+      if(m.boatSails[i].parent!==boat||m.boatMasts[i].parent!==boat||m.boatDecks[i].parent!==boat)
+        throw Error('Parte móvel fundida ao casco');
+      let count=0;boat.traverse(obj=>{if(obj.isMesh)count++;});return count;
+    });
+    if(parts.some(n=>n>16)||w.villageCabins.some(h=>h.children.length!==1))
+      throw Error('Excesso de peças separadas nos navios ou nas casas');
+    const view=camera.clone();
+    view.position.set(865,68,135);view.lookAt(1030,26,-20);
+    renderer.render(scene,view);
+    return {calls:renderer.info.render.calls,parts,image:renderer.domElement.toDataURL('image/png')};
+  });
+  writeFileSync('artifacts/paisagem-montanhas.png',Buffer.from(landscape.image.split(',')[1],'base64'));
+  console.log('PASS: Paisagem, mapa compartilhado, peças dos navios e chamadas',landscape.parts,landscape.calls);
 
   const crossing=await run('Galerias de voo, feira e mar',()=>{
     const g=window.__brumariaQAGame,d=g.dragon,region=g.mountain;
