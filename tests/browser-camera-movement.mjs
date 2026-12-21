@@ -129,7 +129,7 @@ try{
   const flow=await page.evaluate(async()=>{
     const g=window.__cameraQAGame,d=g.dragon,fx=g.flightTrails;
     const {THERMALS}=await import('/src/entities/FlightFlow.js');
-    d.mount();d.setWind(0);
+    d.mount();g.hero.setMounted(true,{animate:false});d.setWind(0);
     const held=new Set(['z']);
     const commands={cameraYaw:0,isDown:(...keys)=>keys.some(k=>held.has(k)),
       axis:key=>key==='w'?-1:0};
@@ -155,7 +155,28 @@ try{
       throw Error('Spray não se separou sob as duas asas');
     g.camera.position.copy(d.group.position);g.camera.position.y+=5;g.camera.position.z+=20;
     g.camera.lookAt(d.group.position);g.renderer.render(g.scene,g.camera);
-    const image=g.renderer.domElement.toDataURL('image/png').split(',')[1];
+    // Compare identical frames with and without the dragon, independently
+    // of the rider and wake. Check the first frame after rapid movement.
+    const canvas=g.renderer.domElement;
+    const capture=document.createElement('canvas');
+    capture.width=canvas.width;capture.height=canvas.height;
+    const ctx=capture.getContext('2d',{willReadFrequently:true});
+    const pixels=()=>{
+      ctx.drawImage(canvas,0,0);
+      return ctx.getImageData(0,0,canvas.width,canvas.height).data;
+    };
+    const shown=pixels(),image=capture.toDataURL('image/png').split(',')[1];
+    const model=d.externalDragonModel.root;
+    model.visible=false;
+    g.renderer.render(g.scene,g.camera);
+    const hidden=pixels();
+    model.visible=true;
+    let dragonPixels=0;
+    for(let k=0;k<shown.length;k+=4){
+      if(Math.abs(shown[k]-hidden[k])+Math.abs(shown[k+1]-hidden[k+1])+Math.abs(shown[k+2]-hidden[k+2])>70)
+        dragonPixels++;
+    }
+    if(dragonPixels<canvas.width*canvas.height*.002)throw Error('Dragão ausente no rasante. Pixels visíveis '+dragonPixels);
     held.clear();
     const gain=[];
     for(const {x,z,r} of THERMALS.filter(c=>c.x<650)){
@@ -167,7 +188,7 @@ try{
     }
     held.add('space');held.add('z');advance();
     if(d.verticalVelocity<=0||d.dive)throw Error('Subida não prevaleceu sobre o mergulho');
-    return {peak,fastest,spray,gain,image};
+    return {peak,fastest,spray,gain,dragonPixels,image};
   });
   writeFileSync('artifacts/rasante.png',Buffer.from(flow.image,'base64'));
   delete flow.image;

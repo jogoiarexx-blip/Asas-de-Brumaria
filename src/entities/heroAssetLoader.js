@@ -1,3 +1,4 @@
+import {syncFlightSkin} from './flightSkin.js';
 import * as THREE from 'three';
 import {inspectGLB} from './glbValidation.js';
 import {addMissingRiderClips,mountedMotionState} from './heroRiderAnimation.js';
@@ -100,6 +101,7 @@ export async function installHeroGLB(hero,bytes,{yaw=0,onStatus=()=>{}}={}){
  // SkeletonUtils.clone preserves skin/bone references; when unavailable, parse
  // a second time instead of using scene.clone() with broken skinning.
  const mountedScene=cloneSkinned?cloneSkinned(gltf.scene):(await new GLTFLoader().parseAsync(raw,'')).scene;
+ syncFlightSkin(mountedScene);
  const foot=makeVariant(gltf.scene,yaw),rider=makeVariant(mountedScene,yaw);
  const footAnim=mixAnimations(gltf.scene,gltf.animations??[],{pedestrian:true});
  const rideAnim=mixAnimations(mountedScene,gltf.animations??[],{repairMounted:true});

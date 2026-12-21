@@ -1,3 +1,4 @@
+import {syncFlightSkin} from './flightSkin.js';
 import * as THREE from 'three';
 import {inspectGLB} from './glbValidation.js';
 import {mapDragonClips,dragonAnimationState,selectDragonClip} from './dragonClipMap.js';
@@ -78,6 +79,7 @@ export async function installDragonGLB(dragon,bytes,{gameplaySpecies=null}={}){
       alignment.position.set(center.x*scale,-2.48-box.min.y*scale,center.z*scale);
     }else alignment.position.copy(center).multiplyScalar(-scale);
     root.add(alignment);alignment.add(gltf.scene);
+    syncFlightSkin(gltf.scene);
     const mixer=new THREE.AnimationMixer(gltf.scene);
     const slots=mapDragonClips(gltf.animations??[]);
     const animations={};
