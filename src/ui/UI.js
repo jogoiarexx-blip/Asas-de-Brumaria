@@ -1,3 +1,4 @@
+import {THERMALS} from '../entities/FlightFlow.js';
 import { ISLANDS, QUEST_DEFS } from '../world/config.js';
 import {MOUNTAIN_PORTAL} from '../systems/ExpeditionRules.js';
 import {shouldThrottleHUD} from '../systems/PerformanceBudget.js';
@@ -248,6 +249,11 @@ export class UI {
       if(island.falls&&Math.hypot(position.x-island.x,position.z-island.z)<island.r+36)
         this.mode.textContent=island.name.toUpperCase();
     }
+    if(dragon.riding&&dragon.airborne){
+      if(dragon.dive>.1)this.mode.textContent='MERGULHO';
+      else if(dragon.lift>1)this.mode.textContent='CORRENTE ASCENDENTE';
+      else if(dragon.skim>.05)this.mode.textContent='RASANTE';
+    }
     const activeContract=game.contracts.active[0];
     const contractKey=activeContract?.[0];
     const contract=contractKey?CONTRACTS[contractKey]:null;
@@ -352,6 +358,14 @@ export class UI {
     if(position.x>650){ctx.beginPath();ctx.arc(mx(1042),my(3),176*s,0,Math.PI*2);ctx.fill();ctx.stroke();}
     else for(const island of ISLANDS){ctx.beginPath();ctx.arc(mx(island.x),my(island.z),island.r*s,0,Math.PI*2);ctx.fill();ctx.stroke();}
     ctx.strokeStyle='rgba(232,250,255,.13)';ctx.beginPath();ctx.moveTo(W/2,0);ctx.lineTo(W/2,H);ctx.moveTo(0,H/2);ctx.lineTo(W,H/2);ctx.stroke();
+    ctx.save();ctx.lineWidth=1.6;ctx.strokeStyle='#96f4ff';
+    for(const {x,z} of THERMALS){
+      if((position.x>650)!==(x>650))continue;
+      const u=mx(x),v=my(z);
+      ctx.beginPath();ctx.arc(u,v,5,.24,5.6);ctx.stroke();
+      ctx.beginPath();ctx.moveTo(u-2,v+1);ctx.lineTo(u,v-2);ctx.lineTo(u+2,v+1);ctx.stroke();
+    }
+    ctx.restore();
     if(position.x<650&&harbor){
       ctx.save();ctx.strokeStyle='#ffdc9c';ctx.lineWidth=2.3;
       ctx.beginPath();ctx.moveTo(mx(45),my(73));ctx.lineTo(mx(66),my(107));

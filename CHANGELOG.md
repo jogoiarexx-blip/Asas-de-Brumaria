@@ -1,3 +1,10 @@
+## Mergulhos, correntes ascendentes e rasantes
+
+- Ganhe altura e segure **W + Z** em voo para mergulhar. No controle, avance e segure LB/L1. No celular, avance com **Descer** pressionado. A velocidade extra depende da altura perdida, chega a 18 m/s e diminui ao nivelar. Frear ou colidir cancela o bônus. Espaço tem prioridade para subir.
+- Procure as cinco espirais azuis no mar. A primeira fica a nordeste do Refúgio. Atravesse o centro em voo sem descer nem frear para ganhar altitude. As outras ficam nos caminhos do Véu Azul, dos Cristais, das Conchas e nas Montanhas da Sombra.
+- Chegue perto da superfície a mais de 58 km/h para ver espuma e gotículas sob as asas. O dragão nivela sobre a água sem pousar. Para pousar em terra, reduza a velocidade e desça com Z ou Ctrl.
+- As asas e a câmera acompanham o mergulho. As correntes e o spray usam duas malhas instanciadas com menos partículas no modo leve.
+
 ## Pinhais das Montanhas da Sombra
 
 - Após liberar o fogo, atravesse o portal azul a leste da Ilha das Cinzas. As duas missões são opcionais e continuam disponíveis depois da vitória sobre o chefe.

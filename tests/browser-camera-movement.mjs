@@ -126,6 +126,52 @@ try{
   assert.ok(coast.lit&&coast.completed&&coast.triangles>0&&coast.triangles<12000,JSON.stringify(coast));
   assert.equal(coast.reward,2);
   console.log('REFUGE_COAST_PASS',JSON.stringify(coast));
+  const flow=await page.evaluate(async()=>{
+    const g=window.__cameraQAGame,d=g.dragon,fx=g.flightTrails;
+    const {THERMALS}=await import('/src/entities/FlightFlow.js');
+    d.mount();d.setWind(0);
+    const held=new Set(['z']);
+    const commands={cameraYaw:0,isDown:(...keys)=>keys.some(k=>held.has(k)),
+      axis:key=>key==='w'?-1:0};
+    function place(x,y,z){
+      d.group.position.set(x,y,z);d.yaw=0;d.airborne=true;d.takeoffTime=3;
+      d.speed=d.stats.flightSpeed;d.verticalVelocity=0;d.resetFlow();
+    }
+    let time=0;
+    function advance(){
+      time+=1/30;d.update(1/30,commands,time);fx.update(1/30,time,d,'balanced');
+    }
+    place(430,97,-260);
+    let peak=0,fastest=0;
+    for(let i=0;i<150;i++){
+      advance();peak=Math.max(peak,d.speed);fastest=Math.min(fastest,d.verticalVelocity);
+      if(!d.airborne||d.group.position.y<2.69)throw Error('Pouso indevido na água');
+    }
+    if(peak<d.stats.flightSpeed+12||fastest>-30||d.skim<.7||!fx.spray.visible)
+      throw Error('Mergulho não virou rasante');
+    const spray=fx.spray.count;
+    const xs=Array.from({length:spray},(_,i)=>fx.spray.instanceMatrix.array[i*16+12]);
+    if(Math.min(...xs)>428||Math.max(...xs)<432||!xs.every(Number.isFinite))
+      throw Error('Spray não se separou sob as duas asas');
+    g.camera.position.copy(d.group.position);g.camera.position.y+=5;g.camera.position.z+=20;
+    g.camera.lookAt(d.group.position);g.renderer.render(g.scene,g.camera);
+    const image=g.renderer.domElement.toDataURL('image/png').split(',')[1];
+    held.clear();
+    const gain=[];
+    for(const {x,z,r} of THERMALS.filter(c=>c.x<650)){
+      if(g.world.clearanceAt(x,z,r)>0)throw Error('Corrente obstruída em '+x);
+      place(x,6,z+r+8);
+      for(let i=0;i<Math.ceil((2*r+16)*30/d.stats.flightSpeed);i++)advance();
+      gain.push(d.group.position.y-6);
+      if(!fx.wind.visible||d.group.position.y<16||fx.spray.count)throw Error('Falha na ascensão em '+x);
+    }
+    held.add('space');held.add('z');advance();
+    if(d.verticalVelocity<=0||d.dive)throw Error('Subida não prevaleceu sobre o mergulho');
+    return {peak,fastest,spray,gain,image};
+  });
+  writeFileSync('artifacts/rasante.png',Buffer.from(flow.image,'base64'));
+  delete flow.image;
+  console.log('FLIGHT_FLOW_PASS',JSON.stringify(flow));
   assert.deepEqual(errors,[],'Browser/WebGL console errors');
   console.log('CAMERA_RELATIVE_BROWSER_PASS',JSON.stringify(result));
 }catch(error){
