@@ -194,7 +194,7 @@ export class TerrainTextureManager {
           texture=await this.loader.loadAsync(job.url);
           texture.wrapS=texture.wrapT=THREE.RepeatWrapping;
           texture.colorSpace=job.channel==='diff'?THREE.SRGBColorSpace:THREE.NoColorSpace;
-          texture.anisotropy=job.channel==='diff'?8:4;
+          texture.anisotropy=this.sharedPreviews.has(job.url)?2:job.channel==='diff'?8:4;
           texture.generateMipmaps=true;
           texture.minFilter=THREE.LinearMipmapLinearFilter;
           texture.magFilter=THREE.LinearFilter;

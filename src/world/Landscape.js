@@ -28,8 +28,9 @@ export function rockFinish(material,world,alpine=false){
       float fold=sin(p.x*.21+p.z*.12)+.48*sin(p.z*.53-p.x*.09);
       uvw.y+=fold*.12;
       vec3 grain;
-      if(uDetail<.5){
-        grain=texture2D(uStrata,uvw.xz+uvw.y*vec2(.63,.87)).rgb;
+      if(uDetail<1.5){
+        // One oblique lookup in economy and balanced, three in quality.
+        grain=texture2D(uStrata,uvw.xz+uvw.y*${alpine?'vec2(.08,.12)':'vec2(.63,.87)'}).rgb;
       }else{
         grain=texture2D(uStrata,uvw.zy).rgb*blend.x+
               texture2D(uStrata,uvw.xz).rgb*blend.y+
@@ -80,17 +81,49 @@ export function bakeShoals(geometry,islands){
   geometry.setAttribute('shoal',new THREE.BufferAttribute(amount,1));
 }
 
+// Pack the two components of a periodic wave slope into the existing
+// canvas. Preserve its green channel for foam. No extra image or render pass.
+export function bakeRipples(ctx,size,random){
+  const pixels=ctx.getImageData(0,0,size,size);
+  if(!pixels?.data)return;
+  const heights=new Float32Array(size*size);
+  for(const [nx,ny,weight] of [[10,26,1],[22,56,.46],[51,98,.22]]){
+    const grid=Float32Array.from({length:nx*ny},random);
+    for(let y=0;y<size;y++){
+      const v=y*ny/size,j=Math.floor(v),row=j*nx,next=((j+1)%ny)*nx;
+      const fy=v-j,t=fy*fy*(3-2*fy);
+      for(let x=0;x<size;x++){
+        const u=x*nx/size,i=Math.floor(u),k=(i+1)%nx,fx=u-i,a=fx*fx*(3-2*fx);
+        const lo=grid[row+i]*(1-a)+grid[row+k]*a,hi=grid[next+i]*(1-a)+grid[next+k]*a;
+        heights[y*size+x]+=weight*(lo+(hi-lo)*t);
+      }
+    }
+  }
+  for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+    const i=y*size+x;
+    const dx=heights[y*size+(x+1)%size]-heights[y*size+(x+size-1)%size];
+    const dy=heights[((y+1)%size)*size+x]-heights[((y+size-1)%size)*size+x];
+    pixels.data[4*i]=98+dx*260;
+    pixels.data[4*i+1]+=(heights[i]-.84)*28;
+    pixels.data[4*i+2]=201+dy*145;
+  }
+  ctx.putImageData(pixels,0,0);
+}
+
 export const seaLightShader=`
-  #include <normal_fragment_maps>
   vec3 eyeDir=normalize(vViewPosition);
   float nearSea=1.-smoothstep(45.,230.,length(vViewPosition));
-  vec2 waterUV=vMapUv;
-  // Re-sample the existing ripple map across the prevailing swell.
-  float ripple=texture2D(map,mat2(.82,.57,-.57,.82)*waterUV*3.42+uTide*vec2(.011,-.019)).g;
-  vec2 ridges=vec2(sin(waterUV.y*99.+uTide*1.4+4.*ripple),
-                   cos(dot(waterUV,vec2(71.,57.))-uTide*1.3));
+  // Reuse the albedo read and take one crossing sample instead of three
+  // forward differences for every visible water pixel.
+  mat2 crossWind=mat2(.82,.57,-.57,.82);
+  vec3 chop=texture2D(bumpMap,crossWind*vBumpMapUv*3.42+uTide*vec2(.011,-.019)).rgb;
+  vec2 calm=vec2(.123,.584);
+  // Only the green channel carries color. Reconstruct the original sea tint.
+  diffuseColor.rb=diffuse.rb*calm*(.72+.6*sampledDiffuseColor.g);
+  vec2 ridges=(sampledDiffuseColor.rb-calm)+.75*(chop.rb-calm)*crossWind;
   vec3 drift=mat3(viewMatrix)*vec3(ridges.x,0.,ridges.y);
-  normal=normalize(normal+drift*(.018+.042*nearSea));
+  normal=normalize(normal+drift*bumpScale*(1.1+2.3*nearSea));
+  float ripple=chop.g;
   float fresnel=pow(1.-clamp(dot(eyeDir,normal),0.,1.),3.6);
   float crest=smoothstep(.61,.96,vSwell);
   vec3 depthTone=mix(vec3(.27,.48,.68),vec3(.55,1.25,1.03),vShoal);
@@ -131,7 +164,7 @@ export function cloudMaterial(world){
       void main(){
         vec3 ray=normalize(vEye-vShell);
         float chord=min(length(vEye-vShell),max(0.,-2.*dot(ray,vShell)));
-        float count=uDetail<.5?1.:(uDetail<1.5?3.:5.);
+        float count=uDetail<.5?1.:(uDetail<1.5?2.:5.);
         float mass=0.,lit=0.;
         for(int i=0;i<5;i++){
           if(float(i)>=count)break;

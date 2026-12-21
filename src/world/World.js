@@ -1,4 +1,4 @@
-import {rockFinish,cloudMaterial,bakeShoals,seaLightShader} from './Landscape.js';
+import {rockFinish,cloudMaterial,bakeShoals,bakeRipples,seaLightShader} from './Landscape.js';
 import {onDeck,DECK_Y,clearHarborPath} from './HarborRoutes.js';
 import {buildHarbor,updateHarbor} from './Harbor.js';
 import {buildSeaFalls,updateSeaFalls} from './SeaFalls.js';
@@ -151,6 +151,7 @@ export class World {
     for (let i=0;i<330;i++) { const x=rand()*384, y=rand()*384;
       ctx.strokeStyle=`rgba(214,254,250,${.04+rand()*.14})`;
       ctx.lineWidth=.6+rand()*1.35;ctx.beginPath();ctx.moveTo(x,y);ctx.quadraticCurveTo(x+7,y-3,x+18+rand()*27,y);ctx.stroke(); }
+    bakeRipples(ctx,384,seededRandom(17043));
     const texture=new THREE.CanvasTexture(canvas);
     texture.wrapS=texture.wrapT=THREE.RepeatWrapping;texture.repeat.set(26,26);texture.colorSpace=THREE.SRGBColorSpace;return texture;
   }

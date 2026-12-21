@@ -10,7 +10,7 @@ async function worldModule(file){
     .replace("from './TerrainTextureLOD.js'",`from '${new URL('./TerrainTextureLOD.js',url)}'`);
   return import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'));
 }
-const {bakeShoals,rockFinish}=await worldModule('Landscape');
+const {bakeShoals,bakeRipples,rockFinish}=await worldModule('Landscape');
 const {TerrainTextureManager,textureFile}=await worldModule('TerrainTextureManager');
 
 test('one low rock upload survives island LOD changes and cliff disposal',async()=>{
@@ -57,4 +57,17 @@ test('shoals track the rotated ocean grid without increasing its triangle count'
   assert.equal(sea.attributes.shoal.getX(2*7+3),1);
   assert.equal(sea.attributes.shoal.getX(4*7+3),0);
   for(const depth of sea.attributes.shoal.array)assert.ok(depth>=0&&depth<=1);
+});
+
+test('ripple slopes reuse the original canvas and preserve its alpha channel',()=>{
+  const size=96,pixels={data:new Uint8ClampedArray(size*size*4).fill(180)};
+  let written,seed=13;
+  const ctx={getImageData:()=>pixels,putImageData:image=>{written=image;}};
+  bakeRipples(ctx,size,()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296));
+  assert.equal(written,pixels);
+  for(const channel of [0,2]){
+    const values=pixels.data.filter((_,i)=>i%4===channel);
+    assert.ok(new Set(values).size>30);
+  }
+  assert.ok(pixels.data.every((value,i)=>i%4!==3||value===180));
 });
