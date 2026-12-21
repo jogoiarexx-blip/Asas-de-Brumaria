@@ -1,3 +1,4 @@
+import {batchRigidMeshes} from '../utils/rigBatch.js';
 import {buildCaves} from './MountainCaves.js';
 import * as THREE from 'three';
 import {BOAT_POSITIONS,GIANT_DRAGON_POSITION} from '../systems/ExpeditionRules.js';
@@ -28,6 +29,24 @@ export class MountainRegion {
     const ridge=25*Math.exp(-((x-1127)**2+(z-73)**2)/(56*56));
     return -2+Math.pow(band,1.45)*(10+summit+west+north+ridge);
   }
+  cragGeometry(){
+    // Fluted faces and ledges stay inside the original collision cylinders.
+    const vertices=[],indices=[];
+    for(const [row,[y,w]] of [[-.6,.8],[-.17,.78],[.12,.69],[.19,.74],[.51,.54],[.64,.31],[.7,0]].entries()){
+      for(let i=0;i<9;i++){
+        const a=i*2*Math.PI/9,r=w*(.91+.09*Math.cos(i*4.1+row*.55));
+        vertices.push(r*Math.cos(a),y+w*.053*Math.sin(i*2.14),r*Math.sin(a));
+        if(row){
+          const j=row*9+i,k=row*9+(i+1)%9;
+          indices.push(j-9,j,k-9,k-9,j,k);
+        }
+      }
+    }
+    const geo=new THREE.BufferGeometry();
+    geo.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
+    geo.setIndex(indices);geo.computeVertexNormals();
+    return geo;
+  }
   buildTerrain(){
     const steps=96,rings=32,positions=[],colors=[],indices=[];
     const low=new THREE.Color(0x36565a),mid=new THREE.Color(0x69736d),snow=new THREE.Color(0xd5dee6);
@@ -46,13 +65,16 @@ export class MountainRegion {
     const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
     geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));geo.setIndex(indices);geo.computeVertexNormals();
     const landscape=new THREE.Mesh(geo,new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide}));
+    landscape.name='MACIÇO_DA_SOMBRA';
+    this.world.finishRock?.(landscape.material,true);
     landscape.receiveShadow=true;this.root.add(landscape);
     // The continuous ocean now reaches beyond the eastern fleet.
     // Few angular cliffs, not hundreds of imported textures/meshes.
     const stone=new THREE.MeshLambertMaterial({color:0x59626c,flatShading:true});
     // One GPU draw call for all decorative rocks, instead of one draw call
     // and one geometry allocation per cliff. Physics uses the same colliders.
-    const rocks=new THREE.InstancedMesh(new THREE.ConeGeometry(1,1,5),stone,14);
+    this.world.finishRock?.(stone);
+    const rocks=new THREE.InstancedMesh(this.cragGeometry(),stone,14);
     const dummy=new THREE.Object3D();let used=0;
     for(let i=0;i<14;i++){
       const a=i*2.4,r=35+(i*17)%113,x=1042+Math.cos(a)*r,z=3+Math.sin(a)*r;
@@ -186,6 +208,9 @@ export class MountainRegion {
       // Low-cost broad highlight around the waterline, no dynamic reflections.
       const wake=add(group,new THREE.TorusGeometry(5.5,.065,4,28),foamMat,0,-1.75,0);
       wake.rotation.x=Math.PI/2;wake.scale.set(1.22,.47,1);
+      // Keep each moving pivot independent, including damage and sinking.
+      batchRigidMeshes(deck);
+      batchRigidMeshes(group,{preserve:[mast,sail]});
       this.boatWakes.push(wake);
       this.boatDecks.push(deck);this.boatMasts.push(mast);
       group.rotation.y=.4+i*1.18;this.root.add(group);this.boats.push(group);this.boatSails.push(sail);

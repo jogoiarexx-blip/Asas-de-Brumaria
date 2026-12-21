@@ -104,7 +104,7 @@ export function buildHarbor(world){
   const verts=[];
   for(const s of [-1,1])verts.push(s*.85,0,-2,s*1.42,0,-2.1,s*4.2,0,-13);
   wakeGeo.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));
-  const wakeMat=new THREE.MeshBasicMaterial({color:0xd4fffa,side:THREE.DoubleSide,transparent:true,opacity:.58,depthWrite:false});
+  const wakeMat=new THREE.MeshBasicMaterial({color:0xd4fffa,side:THREE.DoubleSide,forceSinglePass:true,transparent:true,opacity:.58,depthWrite:false});
   const boats=SEA_ROUTES.map(route=>{
     const root=new THREE.Group(),hull=cutter(route.color),wake=new THREE.Mesh(wakeGeo,wakeMat);
     root.add(hull,wake);world.scene.add(root);

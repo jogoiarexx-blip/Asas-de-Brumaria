@@ -36,7 +36,9 @@ function forest(region,material){
   const geometry=model((tri,band)=>{
     band(ring(5,.3,-.9),ring(5,.18,3.2),0x78503a);
     for(const [r,y,h,tint] of [[2.05,1.34,4.12,0x226154],[1.66,2.5,5,0x36805e],[1.18,3.75,5.95,0x68a36b]]){
-      const edge=ring(8,r,y,y,.16);
+      const edge=ring(8,r,y,y,.22);
+      // Stagger boughs, tucking every second facet inward.
+      edge.forEach((v,i)=>{if(i%2){v[0]*=.76;v[1]+=.32;v[2]*=.76;}});
       for(let i=0;i<8;i++)tri(tint,edge[i],[.1,h,0],edge[(i+1)%8]);
     }
   });
@@ -46,7 +48,7 @@ function forest(region,material){
   trees.forEach(({x,y,z,size,angle,tint},i)=>{
     transform.position.set(x,y,z);transform.rotation.y=angle;transform.scale.setScalar(size);
     transform.updateMatrix();mesh.setMatrixAt(i,transform.matrix);
-    mesh.setColorAt(i,color.setHex(0x9bbee0).lerp(light,tint));
+    mesh.setColorAt(i,color.setHex(0x9bbee0).lerp(light,tint*(1-y*.01)));
     region.obstacles.push({type:'tree',x,z,radius:.82*size,bottom:y,top:y+4.85*size});
   });
   region.root.add(mesh);
@@ -121,27 +123,38 @@ export class MountainWildlife {
       return {x,z,y,signal};
     });
     const body=dragonBody(),membrane=wing();
+    // Positive instance scales on both sides. Mirror the left membrane once.
+    const left=membrane.clone().scale(-1,1,1),indices=[];
+    for(let i=0;i<left.attributes.position.count;i+=3)indices.push(i,i+2,i+1);
+    left.setIndex(indices);
     this.leaders=[];
-    this.groups=FLOCKS.map(route=>{
-      const skin=material.clone();skin.color.set(route.ink);
-      return [0,-1,1].map(side=>{
-        const mesh=new THREE.Mesh(body,skin);
-        mesh.name='Bando '+route.name;mesh.scale.setScalar(side ? .77 : 1.08);
-        mesh.rotation.order='YXZ';
+    // Independent bounds let the renderer cull a whole distant flock.
+    this.batches=FLOCKS.map(route=>[body,left,membrane].map(geometry=>{
+      const batch=new THREE.InstancedMesh(geometry,material,3);
+      const tint=new THREE.Color(route.ink);
+      for(let n=0;n<batch.count;n++)batch.setColorAt(n,tint);
+      batch.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      region.root.add(batch);
+      return batch;
+    }));
+    this.groups=FLOCKS.map(()=>{
+      return [0,-1,1].map((side,index)=>{
+        const mesh=new THREE.Object3D();
+        mesh.scale.setScalar(side ? .77 : 1.08);
         const wings=[-1,1].map(s=>{
-          const w=new THREE.Mesh(membrane,skin);
-          w.position.set(.6*s,.21,-.12);w.scale.x=s;mesh.add(w);
+          const w=new THREE.Object3D();
+          w.position.set(.6*s,.21,-.12);mesh.add(w);
           return w;
         });
-        region.root.add(mesh);
-        return {mesh,wings,side};
+        return {mesh,wings,side,index};
       });
     });
     this.update(0,null);
   }
   update(time,position){
     this.groups.forEach((group,i)=>{
-      for(const {mesh,wings,side} of group){
+      const batches=this.batches[i];
+      for(const {mesh,wings,side,index} of group){
         const pose=flightPose(FLOCKS[i],time,side);
         if(!side)this.leaders[i]=pose;
         const beat=time*4.8+side*1.7+i;
@@ -149,6 +162,14 @@ export class MountainWildlife {
         mesh.position.set(pose.x,pose.y-.19*Math.sin(beat),pose.z);
         mesh.rotation.set(pose.pitch,pose.yaw,pose.bank,'YXZ');
         wings[0].rotation.z=-lift;wings[1].rotation.z=lift;
+        mesh.updateMatrixWorld(true);
+        batches[0].setMatrixAt(index,mesh.matrixWorld);
+        batches[1].setMatrixAt(index,wings[0].matrixWorld);
+        batches[2].setMatrixAt(index,wings[1].matrixWorld);
+      }
+      for(const batch of batches){
+        batch.instanceMatrix.needsUpdate=true;
+        batch.computeBoundingSphere();
       }
     });
     this.nests.forEach(({signal,x,z},i)=>{

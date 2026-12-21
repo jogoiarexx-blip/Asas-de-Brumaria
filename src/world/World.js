@@ -1,3 +1,4 @@
+import {rockFinish,cloudMaterial,bakeShoals,bakeRipples,seaLightShader} from './Landscape.js';
 import {onDeck,DECK_Y,clearHarborPath} from './HarborRoutes.js';
 import {buildHarbor,updateHarbor} from './Harbor.js';
 import {buildSeaFalls,updateSeaFalls} from './SeaFalls.js';
@@ -15,7 +16,7 @@ import { surfaceHeightAt,flattenVillageGround } from '../utils/surfaces.js';
 import {terrainPalette} from './TerrainPalette.js';
 import {TerrainTextureManager,terrainKind} from './TerrainTextureManager.js';
 import {treeVariant,treeCrownPose} from './TreeVariation.js';
-import {makeGrassTuftGeometry,terrainColorGrain,makeTreeCrownGeometry} from './NatureGeometry.js';
+import {fernGeometry,makeGrassTuftGeometry,terrainColorGrain,makeTreeCrownGeometry} from './NatureGeometry.js';
 import {applyIslandVisibility,shouldRefreshClouds,wrappedCloudX} from './VisibilityBudget.js';
 import {IslandDetailStream,ISLAND_DETAIL_PHASES} from './IslandDetailStream.js';
 import {IslandImpostorLOD} from './ImpostorWebP.js';
@@ -46,6 +47,9 @@ export class World {
     this.foliageByIsland=new Map();this.grassByIsland=new Map();this.flowersByIsland=new Map();
     this.biomeAccentsByIsland=new Map();this.coastByIsland=new Map();this.coastFade=new Map();
     this.terrainTextures=new TerrainTextureManager(renderer);
+    this.rockMap=this.terrainTextures.sharedPreview('crystal');
+    this.surfaceDetail={value:1};
+    this.dayStrength={value:1};
     this.detailTier='balanced';this.detailElapsed=Infinity;this.cloudElapsed=Infinity;
     this.cloudTravel=0;this.visibleIslandCount=ISLANDS.length;
     this.cloudWind=1;
@@ -86,6 +90,7 @@ export class World {
     this.obstacles.push(obstacle);
     return obstacle;
   }
+  finishRock(material,alpine=false){return rockFinish(material,this,alpine);}
   populate() {
     const scene = this.scene;
     const sky = new THREE.HemisphereLight(0xd6f4ff,0x3a6d65,2.25); scene.add(sky);this.sky=sky;
@@ -98,6 +103,7 @@ export class World {
     this.waterTexture=waterTexture;
     const water = new THREE.Mesh(new THREE.PlaneGeometry(3400,3400,128,128),new THREE.MeshPhongMaterial({color:0x287da2,shininess:120,specular:0xb6ebed,map:waterTexture,bumpMap:waterTexture,bumpScale:.12,transparent:false}));
     this.water=water;
+    bakeShoals(water.geometry,ISLANDS);
     water.rotation.x=-Math.PI/2; water.position.y=-.9; water.receiveShadow=true;scene.add(water);
     // Long intersecting swells deform the existing sea, with the original
     // repeating water texture still supplying small-scale ripples.
@@ -109,9 +115,11 @@ export class World {
       shader.uniforms.uTide=this.tide;
       shader.vertexShader=shader.vertexShader
         .replace('#include <common>',`#include <common>
+          attribute float shoal;
           uniform float uTide;
-          varying float vSwell;`)
+          varying float vSwell,vShoal;`)
         .replace('#include <beginnormal_vertex>',`#include <beginnormal_vertex>
+          vShoal=shoal;
           float longSea=dot(position.xy,vec2(.043,.022))+uTide*.86;
           float crossSea=dot(position.xy,vec2(-.031,.062))-uTide*1.17;
           vSwell=.64*sin(longSea)+.36*sin(crossSea);
@@ -120,22 +128,18 @@ export class World {
           transformed.z+=.15*vSwell;`);
       shader.fragmentShader=shader.fragmentShader
         .replace('#include <common>',`#include <common>
-          uniform vec3 uSkyTint;
-          varying float vSwell;`)
-        .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
-          float brumFresnel=pow(1.0-clamp(dot(normalize(vViewPosition),normal),0.0,1.0),3.2);
-          float crest=smoothstep(.51,.95,vSwell);
-          diffuseColor.rgb*=mix(vec3(.66,.84,.91),vec3(.98,1.18,1.22),vSwell*.5+.5);
-          diffuseColor.rgb=mix(diffuseColor.rgb,uSkyTint,brumFresnel*.62+crest*.11);`);
+          uniform vec3 uSkyTint; uniform float uTide;
+          varying float vSwell,vShoal;`)
+        .replace('#include <normal_fragment_maps>',seaLightShader);
     };
-    water.material.customProgramCacheKey=()=>'brumaria-ocean-swell-v175';
+    water.material.customProgramCacheKey=()=>'brumaria-ocean-shoals-2';
     for (const island of ISLANDS) this.buildIsland(island);
     this.flushFoliage();
     this.buildCoastalDetails(); this.buildWildGrass(); this.buildWildflowers(); this.buildBiomeAccents(); this.buildVillage(); this.buildVillageProps();
     this.market=buildMarket(this);
     this.buildClouds(); this.buildSeabirds(); this.buildPollen();
     this.buildCoastRocks(); this.buildPier();
-    buildRefugeCoast(this);
+    this.finishRock(buildRefugeCoast(this).material);
     this.buildCascades();
     this.harbor=buildHarbor(this);
     this.buildLanternGlow();
@@ -147,6 +151,7 @@ export class World {
     for (let i=0;i<330;i++) { const x=rand()*384, y=rand()*384;
       ctx.strokeStyle=`rgba(214,254,250,${.04+rand()*.14})`;
       ctx.lineWidth=.6+rand()*1.35;ctx.beginPath();ctx.moveTo(x,y);ctx.quadraticCurveTo(x+7,y-3,x+18+rand()*27,y);ctx.stroke(); }
+    bakeRipples(ctx,384,seededRandom(17043));
     const texture=new THREE.CanvasTexture(canvas);
     texture.wrapS=texture.wrapT=THREE.RepeatWrapping;texture.repeat.set(26,26);texture.colorSpace=THREE.SRGBColorSpace;return texture;
   }
@@ -239,6 +244,7 @@ export class World {
     const objects=[];
     const foamMat=new THREE.MeshBasicMaterial({color:0xe2f9eb,transparent:true,opacity:.28,depthWrite:false,side:THREE.DoubleSide});
     const waveMat=new THREE.MeshBasicMaterial({color:0x96e9e5,transparent:true,opacity:.17,depthWrite:false,side:THREE.DoubleSide});
+    foamMat.forceSinglePass=waveMat.forceSinglePass=true;
     for(let band=0;band<2;band++) {
       const positions=[],uv=[],indices=[],steps=144;
       const r0=island.r*(band===0?.935:.965);
@@ -401,7 +407,7 @@ export class World {
     geometry.setAttribute('uv',new THREE.Float32BufferAttribute(uvs,2));
     geometry.setIndex(indices);geometry.computeBoundingSphere();
     const material=new THREE.MeshBasicMaterial({color:0xc4e8fb,map:texture,transparent:true,opacity:.92,
-      depthWrite:false,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2});
+      depthWrite:false,side:THREE.DoubleSide,forceSinglePass:true,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2});
     this.cascades=new THREE.Mesh(geometry,material);this.cascades.name='CASCATAS';
     this.cascades.castShadow=false;this.cascades.receiveShadow=false;this.cascades.renderOrder=2;
     this.scene.add(this.cascades);
@@ -468,7 +474,7 @@ export class World {
       coniferCrowns:[new THREE.ConeGeometry(1.65,3.2,7),new THREE.ConeGeometry(1.37,2.85,7)],
       broadleafCrowns:[makeTreeCrownGeometry(1.4,13),makeTreeCrownGeometry(1.1,27)],
       stoneGeometry:new THREE.DodecahedronGeometry(1,0),
-      stoneMaterial:new THREE.MeshLambertMaterial({color:0xffffff,flatShading:true}),
+      stoneMaterial:this.finishRock(new THREE.MeshLambertMaterial({color:0xffffff,flatShading:true})),
     });
     const {woodGeometry,crownMaterial,coniferCrowns,broadleafCrowns,stoneGeometry,stoneMaterial}=common;
     const addBatch=(geometry,material,items,place,colorOf,shadows,islandName)=>{
@@ -510,19 +516,21 @@ export class World {
       }
       // Sub-bosque instanciado: samambaias de duas tonalidades nas bordas das árvores.
       // Sem hitboxes novas, sem sombras extras e com descarte por ilha já existente.
-      const fernGeo=this._fernGeo??(this._fernGeo=new THREE.ConeGeometry(.72,1.42,5));
+      const fernGeo=this._fernGeo??=fernGeometry();
       this._foliageResources.fernGeometry=fernGeo;
-      const fernMat=this._fernMat??(this._fernMat=new THREE.MeshLambertMaterial({color:0xffffff,side:THREE.DoubleSide}));
-      for(let layer=0;layer<2;layer++){
-        addBatch(fernGeo,fernMat,trees,
-          (t,d)=>{
-            const angle=t.palette*1.57+layer*2.4;
-            d.position.set(t.x+Math.cos(angle)*t.size*1.22,t.y+.40*t.size,t.z+Math.sin(angle)*t.size*1.22);
-            d.rotation.y=angle;d.rotation.z=(layer===0?-.18:.2);
-            d.scale.set(.75*t.size,.64*t.size,.82*t.size);
-          },
-          t=>layer===0?0x377b56:leafPalette[t.palette],'fern',island.name);
+      if(!this._fernMat){
+        this._fernMat=new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide});
+        installGrassWind(this._fernMat,this.natureWind);
       }
+      const pairs=trees.flatMap(t=>[{t,layer:0},{t,layer:1}]);
+      addBatch(fernGeo,this._fernMat,pairs,
+        ({t,layer},d)=>{
+          const angle=t.palette*1.57+layer*2.4;
+          d.position.set(t.x+Math.cos(angle)*t.size*1.22,t.y+.40*t.size,t.z+Math.sin(angle)*t.size*1.22);
+          d.rotation.y=angle;d.rotation.z=(layer===0?-.18:.2);
+          d.scale.set(.75*t.size,.64*t.size,.82*t.size);
+        },
+        ({t,layer})=>layer===0?0x377b56:leafPalette[t.palette],'fern',island.name);
       addBatch(stoneGeometry,stoneMaterial,rocks,
         (r,d)=>{d.position.set(r.x,r.y+r.size*.45,r.z);d.rotation.y=r.rotation;d.scale.set(1.35*r.size,.67*r.size,.95*r.size);},
         r=>r.palette,true,island.name);
@@ -570,12 +578,21 @@ export class World {
     }
   }
   buildVillage() {
+    // Bake wall/roof/door colors together but retain one LOD pivot per house.
+    const paintedWood=new THREE.MeshLambertMaterial({vertexColors:true});
+    const paintedPart=(geometry,tint)=>{
+      const color=new THREE.Color(tint),rgb=new Float32Array(geometry.attributes.position.count*3);
+      for(let i=0;i<rgb.length;i+=3)color.toArray(rgb,i);
+      geometry.setAttribute('color',new THREE.BufferAttribute(rgb,3));
+      const mesh=new THREE.Mesh(geometry,paintedWood);mesh.castShadow=true;
+      return mesh;
+    };
     const cabin=(x,z,size=1,tiles=0x354c54)=>{
       const group=new THREE.Group();const y=this.heightAt(x,z);group.position.set(x,y,z);group.scale.setScalar(size);
-      const wood=new THREE.MeshLambertMaterial({color:0x9f7652}), roof=new THREE.MeshLambertMaterial({color:tiles});
-      const base=new THREE.Mesh(new THREE.BoxGeometry(6,4.5,5),wood);base.position.y=2.35;base.castShadow=true;group.add(base);
-      const top=new THREE.Mesh(new THREE.ConeGeometry(5.3,3.6,4),roof);top.position.y=5.6;top.rotation.y=Math.PI/4;top.castShadow=true;group.add(top);
-      const door=new THREE.Mesh(new THREE.BoxGeometry(1.4,2.7,.08),new THREE.MeshLambertMaterial({color:0x513729}));door.position.set(0,1.35,2.54);group.add(door);
+      const base=paintedPart(new THREE.BoxGeometry(6,4.5,5),0x9f7652);base.position.y=2.35;
+      const top=paintedPart(new THREE.ConeGeometry(5.3,3.6,4),tiles);top.position.y=5.6;top.rotation.y=Math.PI/4;
+      const door=paintedPart(new THREE.BoxGeometry(1.4,2.7,.08),0x513729);door.position.set(0,1.35,2.54);
+      group.add(base,top,door);batchRigidMeshes(group);
       // v1.7.2 — casas com alicerce de pedra, esteios, beiral, janelas que
       // acendem à noite, chaminé e alpendre. Materiais compartilhados entre as
       // casas e peças fundidas por material: poucas chamadas de desenho a mais.
@@ -615,9 +632,13 @@ export class World {
     platform.position.set(8,this.heightAt(8,7)+.17,7);platform.receiveShadow=true;this.scene.add(platform);
     this.surfaces.push({x:8,z:7,radius:7.2,top:platform.position.y+.375});
     const fire=new THREE.Group();fire.position.set(-3,this.heightAt(-3,0),0);
-    for(let i=0;i<8;i++){
-      const a=i*Math.PI/4;const stone=new THREE.Mesh(new THREE.DodecahedronGeometry(.65,0),new THREE.MeshLambertMaterial({color:0x777a6f}));stone.position.set(Math.cos(a)*2.1,.3,Math.sin(a)*2.1);fire.add(stone);
+    const ring=new THREE.InstancedMesh(new THREE.DodecahedronGeometry(.65,0),
+      this.finishRock(new THREE.MeshLambertMaterial({color:0x777a6f})),8);
+    for(let i=0;i<ring.count;i++){
+      const a=i*Math.PI/4;
+      ring.setMatrixAt(i,new THREE.Matrix4().makeTranslation(Math.cos(a)*2.1,.3,Math.sin(a)*2.1));
     }
+    fire.add(ring);
     const flame=new THREE.Mesh(new THREE.ConeGeometry(.9,2.3,6),new THREE.MeshBasicMaterial({color:0xff9939}));flame.position.y=1.2;fire.add(flame);
     const light=new THREE.PointLight(0xffad60,25,23,2);light.position.y=3;fire.add(light);this.fireLight=light;this.fire=flame;this.scene.add(fire);
     this.addObstacle(-3,fire.position.y,0,2.2,2.8,'fire');
@@ -677,6 +698,7 @@ export class World {
     }
     mesh.instanceMatrix.needsUpdate=true;mesh.instanceColor.needsUpdate=true;
     mesh.castShadow=false;mesh.receiveShadow=true;mesh.name='ROCHAS_DA_COSTA';mesh.computeBoundingSphere();
+    this.finishRock(material);
     this.coastRocks=mesh;this.scene.add(mesh);
   }
   /** v1.7.2 — Píer de madeira e dois barcos no Refúgio (apenas cenário). */
@@ -714,7 +736,7 @@ export class World {
     (this.villageLamps??=[]).push(lamp);this.pierLamp=lamp;
   }
   buildClouds() {
-    const material=new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.62,depthWrite:false,fog:true});
+    const material=cloudMaterial(this);
     const geometry=new THREE.SphereGeometry(1,8,6);
     // All 125 cloud puffs share one geometry, material, and GPU draw call.
     const CLOUD_COUNT=25,PUFFS=5;
@@ -723,11 +745,11 @@ export class World {
     this.cloudMesh.frustumCulled=false;this.cloudMesh.castShadow=false;
     this.scene.add(this.cloudMesh);
     for(let i=0;i<CLOUD_COUNT;i++){
-      const cloud={x:(rand()-.5)*850,y:85+rand()*78,z:(rand()-.5)*850,
-        scale:1.8+rand()*2.8,drift:.8+rand()*1.6,puffs:[]};
+      const cloud={x:(rand()-.5)*850,y:94+rand()*61,z:(rand()-.5)*850,
+        scale:5.5+rand()*5.8,drift:.8+rand()*1.6,puffs:[]};
       for(let j=0;j<PUFFS;j++)cloud.puffs.push({
-        x:(j-2)*2,y:(rand()-.5)*.8,z:(rand()-.5)*2,
-        sx:2.5+rand(),sy:1.15+rand()*.65,sz:1.6+rand()
+        x:(j-2)*2.2,y:(rand()-.5)*1.25+(j===2?.89:0),z:(rand()-.5)*2,
+        sx:2.5+rand(),sy:1.24+rand()*.9+(j===2?.9:0),sz:2.2+rand()
       });
       this.clouds.push(cloud);
     }
@@ -738,9 +760,12 @@ export class World {
     const dummy=this.cloudDummy??=new THREE.Object3D();
     let index=0;
     for(const cloud of this.clouds){
-      const x=wrappedCloudX(cloud.x,cloud.drift,time,1);
+      // Select the nearest repeat, including the eastern mountain region.
+      const cx=this.natureFocus?.x??0,cz=this.natureFocus?.z??0;
+      const x=cx+wrappedCloudX(cloud.x-cx,cloud.drift,time,1);
+      const z=cz+wrappedCloudX(cloud.z-cz,0,0,1);
       for(const puff of cloud.puffs){
-        dummy.position.set(x+puff.x*cloud.scale,cloud.y+puff.y*cloud.scale,cloud.z+puff.z*cloud.scale);
+        dummy.position.set(x+puff.x*cloud.scale,cloud.y+puff.y*cloud.scale,z+puff.z*cloud.scale);
         dummy.rotation.set(0,0,0);
         dummy.scale.set(puff.sx*cloud.scale,puff.sy*cloud.scale,puff.sz*cloud.scale);
         dummy.updateMatrix();this.cloudMesh.setMatrixAt(index++,dummy.matrix);
@@ -752,6 +777,7 @@ export class World {
   setDetailQuality(tier){
     this.terrainTextures.setQuality(tier);
     this.detailTier=tier;
+    this.surfaceDetail.value=tier==='quality'?2:tier==='economy'?0:1;
     this.detailElapsed=Infinity;
     this.cloudElapsed=Infinity;
     if(this.birdMesh)this.birdMesh.count=Math.min(this.birds.length,natureBudget(tier).birds);
@@ -934,6 +960,7 @@ export class World {
     updateSeaFalls(this.seaFalls,time,this.natureFocus);
     this.waterTexture.offset.x=(time*.005)%1;this.waterTexture.offset.y=(time*.0027)%1;
     const seaLight=THREE.MathUtils.clamp(this.sun.intensity/2.65,.22,1.15);
+    this.dayStrength.value=seaLight;
     this.water.material.color.setRGB(.075+.07*seaLight,.27+.11*seaLight,.37+.13*seaLight);
     this.water.material.bumpScale=.105+Math.sin(time*.35)*.022;
     if(this.scene.fog?.color)this.waterSkyTint.value.copy(this.scene.fog.color);
