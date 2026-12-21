@@ -1,3 +1,4 @@
+import {installShadowGeometry} from '../systems/ShadowGeometry.js';
 import * as THREE from 'three';
 import {inspectGLB} from './glbValidation.js';
 import {createPedestrianIdle} from './heroPedestrianIdle.js';
@@ -40,8 +41,14 @@ export function fitVillageModel(scene,{targetHeight=3.35,yaw=Math.PI}={}){
   scene.traverse(node=>{
     if(node.isMesh||node.isSkinnedMesh){
       node.castShadow=true;
+      installShadowGeometry(node);
       node.receiveShadow=false;
-      node.frustumCulled=false; // Skinned bounds move during authored animations.
+      // A generous whole-body bound includes the walking and idle poses.
+      // Three tests it separately against the camera and the light frustum.
+      if(node.isSkinnedMesh){
+        node.computeBoundingSphere();
+        node.boundingSphere.radius*=2.5;
+      }
     }
   });
   return {holder,scale,originalHeight:size.y,visualHeight:targetHeight};

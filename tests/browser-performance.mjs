@@ -57,6 +57,8 @@ try{
     g.graphics.mode='balanced';g.graphics.tier='balanced';
     g.graphics.apply();g.applySceneQuality();
   });
+  // Exclude the loading overlay and the first shader compilation from FPS.
+  await page.waitForFunction(()=>window.__brumariaPerfGame.started,null,{timeout:90000});
   const rigBatches=await page.evaluate(()=>{
     const g=window.__brumariaPerfGame;
     const dragon=g.dragon,creatures=g.wildDragons.creatures;
@@ -78,6 +80,36 @@ try{
   });
   console.log('DRAGON_BATCH '+JSON.stringify(rigBatches));
   await measure('village');
+  const budget=await page.evaluate(()=>{
+    const g=window.__brumariaPerfGame,{world:w,renderer:r}=g;
+    const islands=w.terrainMeshes,indices=new Set(islands.map(e=>e.mesh.geometry.index));
+    const near=islands[0].mesh.geometry.drawRange.count;
+    const far=islands.filter(e=>e.mesh.geometry.drawRange.count<near).length;
+    const original=r.renderBufferDirect;
+    let shadow=0,full=0,actors=0;
+    // Renderer.info resets after the depth pass. Measure the submitted ranges
+    // directly for this single frame, then restore the renderer.
+    try{
+      r.renderBufferDirect=function(camera,scene,geometry,material,mesh,group){
+        if(material.isMeshDepthMaterial&&mesh.isSkinnedMesh){
+          const {start,count}=geometry.drawRange;
+          if(start>0){shadow+=count/3;full+=start/3;actors++;}
+        }
+        return original.call(this,camera,scene,geometry,material,mesh,group);
+      };
+      w.sun.shadow.needsUpdate=true;
+      r.render(g.scene,g.camera);
+    }finally{r.renderBufferDirect=original;}
+    g.scene.traverse(mesh=>{
+      if(mesh.isSkinnedMesh&&mesh.geometry.drawRange.start!==0)
+        throw Error('O passe de sombra alterou o modelo visível');
+    });
+    return {actors,shadow,full,far,buffers:indices.size,clouds:w.cloudMesh.count};
+  });
+  assert.equal(budget.buffers,1);
+  assert.ok(budget.far>0&&budget.clouds>0&&budget.clouds<125);
+  assert.ok(budget.actors>0&&budget.shadow>0&&budget.shadow<budget.full*.6,JSON.stringify(budget));
+  console.log('RENDER_BUDGET '+JSON.stringify(budget));
   const batching=await page.evaluate(()=>{
     const g=window.__brumariaPerfGame,birds=g.world.birdMesh;
     // v1.5.6 passou a 14/28/42 aves por nível; a cena é medida em EQUILIBRADO.

@@ -76,10 +76,12 @@ test('v1.6.0: integração — luzes mudam por intensidade, texturas por ImageBi
   assert.doesNotMatch(weather,/lerp\(new THREE\.Color/);
 });
 
-test('v1.6.0: céu em degradê é um único draw call sem profundidade nem tone mapping',()=>{
+test('v1.6.0: céu em degradê testa a profundidade sem gravar sobre os objetos',()=>{
   const sky=src('../src/world/SkyDome.js'),game=src('../src/game/Game.js');
-  assert.match(sky,/depthTest:false,depthWrite:false,fog:false,toneMapped:false/);
-  assert.match(sky,/renderOrder=-1000/);
+  assert.match(sky,/depthTest:true,depthWrite:false,fog:false,toneMapped:false/);
+  assert.match(sky,/renderOrder=1000/);
+  assert.match(sky,/gl_Position\.z=gl_Position\.w/);
+  assert.equal((sky.match(/new THREE\.Mesh\(/g)??[]).length,1);
   assert.doesNotMatch(sky,/TextureLoader|castShadow=true/);
   assert.match(game,/this\.skyDome\.update\(this\.camera/);
 });

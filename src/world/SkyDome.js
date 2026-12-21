@@ -2,7 +2,7 @@ import * as THREE from 'three';
 
 /** v1.6.0 — Céu em degradê com bruma no horizonte, halo do sol/lua e picos
  * distantes envoltos em névoa. Uma única esfera (1 draw call, sem texturas,
- * sem sombras, sem profundidade) que acompanha a câmera.
+ * sem sombras, sem escrita de profundidade) que acompanha a câmera.
  *
  * As cores NÃO têm estado próprio: derivam de scene.background e scene.fog,
  * que o clima e o ciclo dia/noite já animam. Assim tempestade, entardecer e
@@ -13,6 +13,7 @@ varying vec3 vDir;
 void main(){
   vDir=position;
   gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);
+  gl_Position.z=gl_Position.w;
 }`;
 const FRAGMENT=/* glsl */`
 uniform vec3 uZenith;
@@ -50,14 +51,18 @@ void main(){
     col+=aurora*band*curtain*rays*uNight*0.3;
   }
   // Picos distantes: duas camadas, sempre periódicas (ruído no círculo XZ).
-  vec2 c=normalize(d.xz+vec2(1e-5));
-  float far=0.016+ridge(c,2.6,11.0)*0.085;
-  float near=0.006+ridge(c,4.2,37.0)*0.048;
-  vec3 farCol=mix(uHorizon,uZenith,0.34);
-  vec3 nearCol=mix(uHorizon,uZenith*0.62,0.5);
-  col=mix(col,farCol,smoothstep(far+0.004,far-0.004,h)*0.42*uPeaks);
-  col=mix(col,nearCol,smoothstep(near+0.003,near-0.003,h)*0.5*uPeaks);
-  col=mix(col,uHorizon,smoothstep(0.012,-0.02,h));
+  // Only the horizon can intersect either ridge. Skip 24 noise hashes
+  // everywhere else, including the area below the waterline.
+  if(h<0.106 && h> -0.02){
+    vec2 c=normalize(d.xz+vec2(1e-5));
+    float far=0.016+ridge(c,2.6,11.0)*0.085;
+    float near=0.006+ridge(c,4.2,37.0)*0.048;
+    vec3 farCol=mix(uHorizon,uZenith,0.34);
+    vec3 nearCol=mix(uHorizon,uZenith*0.62,0.5);
+    col=mix(col,farCol,(1.0-smoothstep(far-0.004,far+0.004,h))*0.42*uPeaks);
+    col=mix(col,nearCol,(1.0-smoothstep(near-0.003,near+0.003,h))*0.5*uPeaks);
+  }
+  col=mix(col,uHorizon,1.0-smoothstep(-0.02,0.012,h));
   col+=(hash(gl_FragCoord.xy)-0.5)/255.0; // evita faixas no degradê
   gl_FragColor=vec4(col,1.0);
   // Sem tone mapping: no Three.js a neblina é aplicada depois dele, então o
@@ -79,9 +84,9 @@ export class SkyDome {
       uGlow:{value:1},uPeaks:{value:1},uNight:{value:0},uTime:{value:0}
     };
     this.material=new THREE.ShaderMaterial({uniforms:this.uniforms,vertexShader:VERTEX,fragmentShader:FRAGMENT,
-      side:THREE.BackSide,depthTest:false,depthWrite:false,fog:false,toneMapped:false});
+      side:THREE.BackSide,depthTest:true,depthWrite:false,fog:false,toneMapped:false});
     this.mesh=new THREE.Mesh(new THREE.SphereGeometry(SKY_DOME_RADIUS,32,20),this.material);
-    this.mesh.name='CEU_BRUMARIA';this.mesh.renderOrder=-1000;this.mesh.frustumCulled=false;
+    this.mesh.name='CEU_BRUMARIA';this.mesh.renderOrder=1000;this.mesh.frustumCulled=false;
     this.mesh.castShadow=false;this.mesh.receiveShadow=false;this.mesh.matrixAutoUpdate=true;
     scene.add(this.mesh);
     this._dir=new THREE.Vector3();

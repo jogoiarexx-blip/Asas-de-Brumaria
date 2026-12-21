@@ -1,4 +1,5 @@
 import {syncFlightSkin} from './flightSkin.js';
+import {installShadowGeometry} from '../systems/ShadowGeometry.js';
 import * as THREE from 'three';
 import {inspectGLB} from './glbValidation.js';
 import {mapDragonClips,dragonAnimationState,selectDragonClip} from './dragonClipMap.js';
@@ -89,7 +90,7 @@ export async function installDragonGLB(dragon,bytes,{gameplaySpecies=null}={}){
     const original=current?.original??dragon.visual.children
       .filter(obj=>obj!==dragon.rider)
       .map(obj=>({obj,visible:obj.visible}));
-    root.traverse(obj=>{if(obj.isMesh){obj.castShadow=true;obj.receiveShadow=false;}});
+    root.traverse(obj=>{if(obj.isMesh){obj.castShadow=true;obj.receiveShadow=false;installShadowGeometry(obj);}});
     // Preserve the original saddle position through every swap and reset.
     const riderOriginal=current?.riderOriginal??(dragon.rider?.position.clone()??null);
     const riderPrevious=dragon.rider?.position.clone()??null;

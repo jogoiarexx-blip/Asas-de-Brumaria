@@ -1,3 +1,10 @@
+## Sombras e distância de desenho
+
+- O cavaleiro, os dragões e os moradores com modelos animados usam uma silhueta simplificada para projetar sombras. O desenho dos personagens mantém os vértices, texturas e animações originais.
+- No modo equilibrado, o mapa de sombras pode ser reaproveitado entre quadros. Na pausa ele fica congelado. Ao mudar de região ou de qualidade, a iluminação volta a ser calculada.
+- As nove ilhas compartilham um único conjunto de índices com três níveis de detalhe. A troca acontece pela distância da câmera e mantém intactos o solo, as colisões e os objetivos.
+- O mar e o céu são desenhados depois do terreno opaco. Os picos distantes são calculados só na linha do horizonte, e o jogo deixa de enviar nuvens totalmente transparentes para a GPU.
+
 ## Rochas, nuvens e oceano de Brumária
 
 - As Montanhas da Sombra ganharam cumes nevados, vegetação nas encostas e rochas com saliências. As falésias, cavernas e montanhas compartilham o mesmo mapa de rocha de 512 px do arquipélago.

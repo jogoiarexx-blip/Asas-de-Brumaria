@@ -1,4 +1,5 @@
 import {syncFlightSkin} from './flightSkin.js';
+import {installShadowGeometry} from '../systems/ShadowGeometry.js';
 import * as THREE from 'three';
 import {inspectGLB} from './glbValidation.js';
 import {addMissingRiderClips,mountedMotionState} from './heroRiderAnimation.js';
@@ -54,7 +55,7 @@ function makeVariant(scene,yaw){
  scene.scale.setScalar(scale);
  scene.position.set(-(box.min.x+box.max.x)*.5*scale,-box.min.y*scale,-(box.min.z+box.max.z)*.5*scale);
  const root=new THREE.Group();root.rotation.y=yaw;root.add(scene);
- root.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=false;}});
+ root.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=false;installShadowGeometry(o);}});
  return root;
 }
 const clipName=(name='')=>{
