@@ -418,7 +418,7 @@ export class Dragon {
       this.yaw+=this.turnAxis*turnSpeed*dt;
       this.yaw=Math.atan2(Math.sin(this.yaw),Math.cos(this.yaw));
       const forward=this.forward();
-      const up=input.isDown('space'),down=!up&&input.isDown('ctrl','z');
+      const up=input.isDown('space'),down=!up&&(input.isDown('ctrl')||input.isDown('z'));
       if(up&&!this.airborne){
         this.airborne=true;this.takeoffTime=0;this.landingTimer=0;
         if(this.world.walkable(this.group.position.x,this.group.position.z)){
