@@ -187,7 +187,7 @@ try{
     dragon.speed=25;dragon.airborne=false;t.update(.1,0,dragon);
     if(t.progress!==0)throw Error('Accepted grounded rider');
     dragon.airborne=true;
-    while(t.active){dragon.group.position.copy(t.waypoint);t.update(2,0,dragon);}
+    for(const _ of CIRCUITS.tide.checkpoints){dragon.group.position.copy(t.waypoint);t.update(2,0,dragon);}
     if(t.best.tide!==8000||t.gate!==identity)throw Error('Lost best or rebuilt gate');
     wins.pop();
     t.update(26,0,dragon);t.start('grand');t.update(331,0,dragon);
@@ -200,5 +200,27 @@ try{
   assert.equal(cup.addedTextures,0);
   assert.deepEqual(cup.records,{tide:8000,wind:9000,grand:12000});
   console.log('CUP_BUDGET '+JSON.stringify(cup));
+  const stable=await page.evaluate(()=>{
+    const g=window.__brumariaPerfGame,t=g.training,d=g.dragon;
+    g.inMountain=false;g.expedition.inRegion=false;
+    const start=g.progression.points;
+    const button=id=>document.getElementById('train-'+id);
+    for(const id of ['start','tide','wind','grand']){
+      d.group.position.set(0,25,0);d.airborne=false;
+      t.update(26,0,d);g.ui.renderStable(g);
+      if(id==='start'&&!button('tide').disabled)throw Error('Cup unlocked early');
+      if(id!=='grand'&&!button('grand').disabled)throw Error('Final unlocked early');
+      button(id).click();
+      if(!t.active||t.mode!==(id==='start'?'basic':id))throw Error('Could not enter '+id);
+      d.airborne=true;d.speed=30;
+      for(const p of t.definition.checkpoints){
+        d.group.position.fromArray(p);t.update(1,0,d);
+      }
+    }
+    return {points:g.progression.points-start,records:g.saveSystem.read().cup,
+      total:document.getElementById('cup-total').textContent};
+  });
+  assert.deepEqual(stable,{points:13,records:cup.records,total:'3 / 3'});
+  console.log('CUP_STABLE '+JSON.stringify(stable));
   writeFileSync('artifacts/perf-metrics.json',JSON.stringify({environment:'GitHub Actions Ubuntu, headless Chromium with SwiftShader',results:reports},null,2));
 }finally{await browser.close();}

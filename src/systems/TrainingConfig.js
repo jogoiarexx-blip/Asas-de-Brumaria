@@ -8,15 +8,15 @@ const lift=(index,y)=>[THERMALS[index].x,y,THERMALS[index].z];
 export const CUP=Object.freeze({
   tide:{label:'RASANTE DAS CONCHAS',seconds:130,gold:53,silver:85,reward:3,minSpeed:16,
     hint:'Desça até o mar e contorne a Ilha das Conchas.',
-    checkpoints:[[-55,40,72],[-65,13,191],[-32,10,344],[14,14,480],
-      [100,48,539],[193,18,458],[176,11,271],[94,38,106]]},
+    checkpoints:[[-35,50,104],[-65,13,191],[-32,10,344],[14,14,480],
+      above(8,48),[193,18,458],[176,11,271],[94,38,106]]},
   wind:{label:'SUBIDA DO VÉU AZUL',seconds:155,gold:65,silver:105,reward:3,minSpeed:12,
     hint:'Use as espirais de vento para subir e mergulhe na volta.',
     checkpoints:[[94,40,-53],lift(0,27),[98,65,-211],lift(1,37),
       [-119,78,-383],above(7,70),[57,32,-437],[50,14,-273],[8,43,-101]]},
   grand:{label:'VOLTA DAS NOVE ILHAS',seconds:330,gold:138,silver:215,reward:6,minSpeed:18,
     hint:'Cruze o arquipélago de oeste a leste e volte ao Refúgio.',
-    checkpoints:[[-92,47,-27],above(1,64),above(7,72),above(4,61),above(6,72),
+    checkpoints:[[-45,55,-101],above(1,64),above(7,72),above(4,61),above(6,72),
       [499,22,38],above(2,62),above(8,62),above(3,62),above(5,65),
       lift(2,34),above(0,63)]}
 });
