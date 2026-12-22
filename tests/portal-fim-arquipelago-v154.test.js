@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {ISLANDS} from '../src/world/config.js';
 import {MOUNTAIN_PORTAL,shouldLoadMountain,shouldEnterMountain,shouldExitMountain,
-  shouldHoldMountainGate,shouldUnloadMountain} from '../src/systems/ExpeditionRules.js';
+  shouldHoldMountainGate,isNearMountainPortal} from '../src/systems/ExpeditionRules.js';
 import {shouldShowMountainHint} from '../src/systems/ObjectiveGuidance.js';
 import {normalizeSave} from '../src/systems/SaveSystem.js';
 
@@ -27,13 +27,14 @@ test('a travessia exige entrar no anel, não mais cruzar a coordenada antiga',()
   assert.equal(shouldEnterMountain(point(632,-192.5,100),true),false);
   assert.equal(shouldEnterMountain(point(632,-192.5),false),false);
   assert.equal(shouldEnterMountain(point(632,-192.5),true),true);
-  assert.equal(shouldLoadMountain(point(515,-192.5,50),true),true);
+  assert.equal(shouldLoadMountain(point(515,-192.5,50),true),false);
   assert.equal(shouldLoadMountain(point(515,-192.5,50),false),false);
   assert.equal(shouldHoldMountainGate(point(632,-192.5),true,true,false),true);
   assert.equal(shouldHoldMountainGate(point(632,-192.5),true,true,true),false);
   assert.equal(shouldHoldMountainGate(point(632,-192.5),true,false,false),false);
-  assert.equal(shouldUnloadMountain(point(8,7)),true);
-  assert.equal(shouldUnloadMountain(point(633,-192.5)),false);
+  assert.equal(isNearMountainPortal(point(515,-192.5,50),true),true);
+  assert.equal(shouldLoadMountain(point(633,-192.5,100),true),false);
+  assert.equal(shouldLoadMountain(point(633,-192.5),true),true);
   assert.equal(shouldExitMountain(point(712,55),true),true);
   assert.equal(shouldExitMountain(point(712,55),false),false);
 });

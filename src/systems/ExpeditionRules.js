@@ -2,7 +2,7 @@
 // The gate sits at the eastern tip of the final archipelago island (Cinzas).
 // The mountain chunk starts at x>650; keep the gate and shoreline on the first map.
 export const MOUNTAIN_PORTAL=Object.freeze({
-  x:633,z:-192.5,y:44,loadRadius:165,enterRadius:16,unloadRadius:215,exitAt:752,
+  x:633,z:-192.5,y:44,hintRadius:165,enterRadius:16,exitAt:752,
   returnX:603,returnZ:-192.5
 });
 export const MOUNTAIN_ENTRY=Object.freeze({x:798,z:35,y:51});
@@ -38,14 +38,14 @@ export class ExpeditionProgress {
 const horizontalPortalDistance=p=>p&&Number.isFinite(p.x)&&Number.isFinite(p.z)
  ?Math.hypot(p.x-MOUNTAIN_PORTAL.x,p.z-MOUNTAIN_PORTAL.z):Infinity;
 const withinGateHeight=p=>Number.isFinite(p?.y)&&Math.abs(p.y-MOUNTAIN_PORTAL.y)<=24;
-/** Preload only when approaching the visible gate, never anywhere else on the eastern map. */
-export const shouldLoadMountain=(p,riding=false)=>Boolean(riding)&&p?.y>14&&
- horizontalPortalDistance(p)<MOUNTAIN_PORTAL.loadRadius&&p.x<=650;
+/** Approaching the gate can show a hint, but must never trigger a download. */
+export const isNearMountainPortal=(p,riding=false)=>Boolean(riding)&&p?.y>14&&
+ horizontalPortalDistance(p)<MOUNTAIN_PORTAL.hintRadius&&p.x<=650;
 export const shouldEnterMountain=(p,riding=false)=>Boolean(riding)&&withinGateHeight(p)&&
  horizontalPortalDistance(p)<=MOUNTAIN_PORTAL.enterRadius&&p.x<=650;
+export const shouldLoadMountain=shouldEnterMountain;
 export const shouldExitMountain=(p,riding=false)=>Boolean(riding)&&p?.x<MOUNTAIN_PORTAL.exitAt&&p.x>650;
-/** A slow hold at the actual ring avoids crossing before the async chunk is ready. */
+/** Only the unlocked ring can start the blocking transition. */
 export function shouldHoldMountainGate(p,riding=false,unlocked=false,loaded=false){
- return Boolean(riding&&unlocked&&!loaded&&shouldEnterMountain(p,true));
+ return Boolean(riding&&unlocked&&!loaded&&shouldLoadMountain(p,true));
 }
-export const shouldUnloadMountain=(p)=>horizontalPortalDistance(p)>MOUNTAIN_PORTAL.unloadRadius;

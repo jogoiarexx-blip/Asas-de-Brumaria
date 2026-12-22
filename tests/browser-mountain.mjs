@@ -9,6 +9,10 @@ const browser=await chromium.launch({headless:true,args:[
 ]});
 const page=await browser.newPage({viewport:{width:1280,height:720}});
 const errors=[];
+const mountainRequests=[];
+page.on('request',r=>{
+  if(/\/world\/Mountain(Region|Wildlife|Caves)\.js$/.test(new URL(r.url()).pathname))mountainRequests.push(r.url());
+});
 page.on('pageerror',e=>errors.push(String(e?.stack??e)));
 page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
 // QA-only access, injected into a Playwright response. Production files never
@@ -72,21 +76,53 @@ try{
   });
   assert.equal(training.stage,7);
 
+  const before=await run('Aproximação e portal bloqueado não carregam o mapa',()=>{
+    const g=window.__brumariaQAGame,d=g.dragon,stage=g.missions.stage;
+    d.airborne=true;d.speed=0;
+    for(const [x,y,mission] of [[515,50,stage],[603,44,stage],[632,110,stage],[632,44,2]]){
+      g.missions.stage=mission;
+      d.group.position.set(x,y,-192.5);
+      g.updateExpedition(.05);
+      if(g.mapTransition||g.mountain||document.querySelector('#map-loading').open)throw Error('Carga antecipada');
+    }
+    g.missions.stage=stage;d.group.position.set(515,50,-192.5);
+    return g.world.obstacles.length;
+  });
+  assert.deepEqual(mountainRequests,[]);
+  await page.evaluate(()=>{
+    const g=window.__brumariaQAGame;
+    // Hold the import so the loading screen can be verified even on a warm cache.
+    const build=g.buildMountain;
+    g.buildMountain=async function(){
+      await new Promise(resolve=>{window.resumePassage=resolve;});
+      g.buildMountain=build;
+      return build.call(g);
+    };
+    g.dragon.group.position.set(632,44,-192.5);
+    const first=g.updateExpedition(.05);
+    if(!first||first!==g.updateExpedition(.05))throw Error('Transição duplicada');
+    window.travelTime=g.elapsed;
+  });
+  await page.waitForFunction(()=>!!window.resumePassage);
+  assert.equal(await page.locator('#map-loading').isVisible(),true);
+  assert.equal(await page.locator('#map-destination').innerText(),'Montanhas da Sombra');
+  await page.keyboard.press('Escape');
+  await page.screenshot({path:'artifacts/mountain-loading.png'});
   const gate=await run('Portal monta região sob demanda, entra sem limpar progresso',async()=>{
     const g=window.__brumariaQAGame;
-    g.dragon.airborne=true;
-    g.dragon.group.position.set(515,50,-192.5);
-    const obstaclesBefore=g.world.obstacles.length;
-    await g.loadMountain();
+    if(g.elapsed!==window.travelTime||!document.querySelector('#map-loading').open)throw Error('Simulação avançou durante a viagem');
+    window.resumePassage();
+    await g.mapTransition;
+    if(g.mapTransition||document.querySelector('#map-loading').open)throw Error('Tela de viagem ficou aberta');
     if(!g.mountain||!g.world.mountainRegion)throw Error('Carregamento dinâmico não criou MountainRegion');
-    const added=g.world.obstacles.length-obstaclesBefore;
+    const added=g.mountain.obstacles.length;
     if(added<3)throw Error('Região não tem colisões');
-    g.dragon.group.position.set(632,44,-192.5);
-    g.updateExpedition(.05);
     if(!g.inMountain||!g.expedition.inRegion)throw Error('Portal não moveu para nova região');
     return {inMountain:g.inMountain,x:g.dragon.group.position.x,added};
   });
   assert.equal(gate.inMountain,true);
+  assert.equal(mountainRequests.length,3);
+  assert.ok(await page.evaluate(()=>window.__brumariaQAGame.world.obstacles.length)>=before+gate.added);
   await page.waitForTimeout(300);
   await page.screenshot({path:'artifacts/mountain-entry.png'});
 
@@ -247,10 +283,10 @@ try{
     if(!g.survey.crossed.every(Boolean))throw Error('Save perdeu as travessias');
     if(!g.survey.flocks.every(Boolean)||!g.survey.nests.every(Boolean))throw Error('Save perdeu as descobertas das montanhas');
     if(g.dragon.group.position.x>650)throw Error('Save distante não voltou ao portal');
-    await g.loadMountain();
+    if(g.mountain||g.mapTransition)throw Error('O save carregou as montanhas antecipadamente');
     g.dragon.airborne=true;
     g.dragon.group.position.set(632,44,-192.5);
-    g.updateExpedition(.05);
+    await g.updateExpedition(.05);
     if(!g.inMountain||g.expedition.phase!=='boss')throw Error('Retorno à montanha falhou');
     return {phase:g.expedition.phase,boats:g.expedition.boatsSunk,entry:g.dragon.group.position.x};
   });
@@ -278,13 +314,16 @@ try{
   });
   assert.equal(boss.phase,'return');
 
-  const returnTrip=await run('Voltar pelo portal e receber recompensa uma única vez',()=>{
+  const returnTrip=await run('Voltar pelo portal e receber recompensa uma única vez',async()=>{
     const g=window.__brumariaQAGame,base=g.progression.points;
     const trees=g.mountain.obstacles.filter(o=>o.type==='tree');
     let disposed=false;
     g.mountain.wildlife.trees.addEventListener('dispose',()=>{disposed=true;});
     g.dragon.group.position.set(712,55,35);g.dragon.airborne=true;
-    g.updateExpedition(.05);
+    const returning=g.updateExpedition(.05);
+    if(!document.querySelector('#map-loading').open||returning!==g.updateExpedition(.05))throw Error('Retorno sem tela ou duplicado');
+    await returning;
+    if(g.world.mountainRegion||document.querySelector('#map-loading').open)throw Error('Retorno incompleto');
     if(g.inMountain||g.expedition.phase!=='complete'||g.progression.points!==base+3)
       throw Error('Expedição não finalizou ou premiação inválida');
     g.updateExpedition(.05);
@@ -295,6 +334,24 @@ try{
     return success;
   });
   assert.equal(returnTrip.unloaded,true);
+  await run('Falha de montagem libera a tela e permite tentar novamente',async()=>{
+    const g=window.__brumariaQAGame,build=g.buildMountain,points=g.progression.points;
+    const crossing=()=>{
+      g.dragon.group.position.set(632,44,-192.5);
+      return g.updateExpedition(.05);
+    };
+    g.buildMountain=async()=>{throw Error('Falha simulada');};
+    await crossing();
+    if(g.mapTransition||g.mountain||g.inMountain||g.dragon.group.position.x!==603||document.querySelector('#map-loading').open)
+      throw Error('Transição travada após falha');
+    g.buildMountain=build;
+    g.updateExpedition(.05);
+    await crossing();
+    if(!g.inMountain||!g.mountain)throw Error('Nova tentativa não entrou nas montanhas');
+    await g.resetPosition();
+    if(g.inMountain||g.mountain||g.progression.points!==points)throw Error('Retorno à vila inválido');
+    return {points};
+  });
 
   await page.waitForTimeout(900);
   if(errors.length)throw Error('Erros do browser: '+errors.join('\n'));
