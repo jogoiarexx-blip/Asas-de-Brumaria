@@ -12,7 +12,7 @@ export const REVEAL_RADIUS=64;
 const FOLLOW_TIME=2;
 const flags=(items,values)=>items.map((_,i)=>values?.[i]===true);
 export function readSurvey(data){
-  return {flocks:flags(FLOCKS,data?.flocks),nests:flags(NESTS,data?.nests)};
+  return {flocks:flags(FLOCKS,data?.flocks),nests:flags(NESTS,data?.nests),crossed:[0,1,2].map(i=>data?.crossed?.[i]===true)};
 }
 
 // Followers travel on offset ellipses a fraction of a second behind the leader.
@@ -32,11 +32,12 @@ export class MountainSurvey {
     Object.assign(this,readSurvey(data));
     this.resetTracking();
   }
-  resetTracking(){this.tracking=-1;this.seconds=0;this.hint='';}
+  resetTracking(){this.crossing=null;this.tracking=-1;this.seconds=0;this.hint='';}
   snapshot(){return readSurvey(this);}
   get status(){
     return ('BANDOS '+this.flocks.filter(Boolean).length+'/'+FLOCKS.length+
-      ' · NINHOS '+this.nests.filter(Boolean).length+'/'+NESTS.length);
+      ' · NINHOS '+this.nests.filter(Boolean).length+'/'+NESTS.length+
+      ' · GRUTAS '+this.crossed.filter(Boolean).length+'/'+this.crossed.length);
   }
   record(key,index,label,quest){
     this[key][index]=true;
@@ -46,10 +47,48 @@ export class MountainSurvey {
     return {reward,message:label+' · '+quest+' '+total+'/'+this[key].length+
       (reward?' · +2 pontos de treino!':'')};
   }
-  update(dt,dragon,leaders,nests){
+  // Keep only a continuous flight from one mouth to the other. A reload
+  // or a teleport cannot finish an attempt made in another visit.
+  traverse(dragon,passes){
+    const {x,y,z}=dragon.group.position;
+    if(!dragon.airborne||![x,y,z].every(Number.isFinite)){this.crossing=null;return null;}
+    if(this.crossing){
+      const run=this.crossing,pass=passes[run.index];
+      if(!pass||Math.abs(x-run.x)>12||Math.abs(z-pass.z)>14||
+          Math.abs(y-pass.altitude)>12||(x-run.entry)*run.dir< -8){
+        this.crossing=null;
+      }else{
+        run.x=x;
+        const remaining=Math.ceil((run.exit-x)*run.dir);
+        if(remaining<=0){
+          this.crossed[run.index]=true;this.crossing=null;
+          const reward=this.crossed.every(Boolean)?3:1;
+          return {reward,message:pass.name+' · Travessia completa! +'+reward+' PT'};
+        }
+        this.hint=pass.name+' · '+remaining+' m até a saída '+(run.dir>0?'leste':'oeste');
+        return null;
+      }
+    }
+    for(let i=0;i<passes.length;i++){
+      const pass=passes[i];
+      if(this.crossed[i]||Math.abs(z-pass.z)>30)continue;
+      const dir=x<(pass.west+pass.east)/2?1:-1;
+      const entry=dir>0?pass.west:pass.east;
+      if(Math.abs(x-entry)>62)continue;
+      this.hint=pass.name+' · Alinhe o voo a '+pass.altitude+' m e atravesse';
+      if(Math.abs(x-entry)<=6&&Math.abs(z-pass.z)<=14&&Math.abs(y-pass.altitude)<=12){
+        this.crossing={index:i,entry,dir,x,exit:dir>0?pass.east:pass.west};
+      }
+      break;
+    }
+    return null;
+  }
+  update(dt,dragon,leaders,nests,passes=[]){
     if(!dragon.riding){this.resetTracking();return null;}
     const p=dragon.group.position;
     this.hint='';
+    const crossing=this.traverse(dragon,passes);
+    if(crossing||this.crossing){this.tracking=-1;this.seconds=0;return crossing;}
     for(const [i,leader] of leaders.entries()){
       if(this.flocks[i])continue;
       const d=Math.hypot(leader.x-p.x,leader.y-p.y,leader.z-p.z);

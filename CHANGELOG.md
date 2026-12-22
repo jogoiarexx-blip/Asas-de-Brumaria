@@ -1,3 +1,10 @@
+## Escolta dos filhotes e galerias da montanha
+
+- Trevo, Íris e Favo reagem à aproximação. O aro fica laranja se o dragão vier rápido demais e dourado durante o resgate. Acompanhe a confiança no painel e escolte cada filhote até o ninho.
+- Batedor, Mergulhador e Caçador usam velocidades, alturas e flancos diferentes. O aviso indica de onde vem o disparo. Mude de direção ou acerte o atacante para interromper a preparação.
+- Nas Montanhas da Sombra, siga a linha violeta ao norte até a Abóbada de Ametista. Atravesse as três galerias sem pousar, em qualquer sentido. Cada uma das duas primeiras rende um ponto e a última rende três. O progresso fica salvo.
+- As grutas compartilham a mesma malha e textura de rocha. Peças rígidas dos filhotes e inimigos são agrupadas por material. Em telas baixas, o botão do estábulo deixa o radar livre.
+
 ## Copa das Marés
 
 - Após o primeiro treino, pouse na vila e abra o estábulo com T. Rasante das Conchas tem oito aros sobre o mar. Subida do Véu Azul passa por duas correntes de ar em nove aros.

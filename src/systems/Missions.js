@@ -64,7 +64,7 @@ export class Missions {
   }
   rescueDescription(){
     if(this.stage!==5)return null;
-    if(this.carriedIndex>=0)return `FILHOTE A BORDO · Retorne ao círculo verde no Refúgio e reduza a velocidade para entregar (${this.progress}/3).`;
+    if(this.carriedIndex>=0)return `${this.hatchlings[this.carriedIndex].userData.name} EM ESCOLTA · Volte ao círculo verde do Refúgio abaixo de 18 m/s (${this.progress}/3).`;
     return this.rescueHold>0?`APROXIMAÇÃO DELICADA · Mantenha voo estável e lento: ${Math.round(100*this.rescueHold/RESCUE_HOVER_SECONDS)}%`: 
       `Voe até o filhote, reduza para até 12 m/s e permaneça perto por 1,25 s. Depois leve-o ao Refúgio.`;
   }
@@ -136,10 +136,10 @@ export class Missions {
         if(this.progress>=3){this.award();onToast('Sopro de fogo liberado! Use F.');}else this.refreshVisible();break;
       }
     }
+    let approaching=null;
     if(this.stage===5){
       if(this.carriedIndex>=0){
         const carried=this.hatchlings[this.carriedIndex];
-        carried.position.set(pos.x+3,pos.y+2.5,pos.z+2);
         if(deliveryReady({distance:pos.distanceTo(this.nest.position),speed:dragon.speed,riding:dragon.riding})){
           carried.userData.rescued=true;carried.visible=false;this.carriedIndex=-1;this.rescueHold=0;
           this.progress++;this.audio.play('rescue');onToast(`Filhote entregue em segurança · ${this.progress}/3`,5);
@@ -149,18 +149,20 @@ export class Missions {
         }
       }else if(dragon.riding){
         const baby=this.nearest(this.hatchlings.filter(g=>!g.userData.rescued),pos);
+        approaching=baby;
         const distance=baby?pos.distanceTo(baby.position):Infinity;
         this.rescueHold=rescueApproach({distance,speed:dragon.speed,riding:dragon.riding,dt,hold:this.rescueHold});
         if(baby && this.rescueHold>=RESCUE_HOVER_SECONDS){
           this.carriedIndex=this.hatchlings.indexOf(baby);this.rescueHold=0;
-          this.audio.play('pickup');onToast('Filhote protegido! Transporte-o até o círculo verde do Refúgio.',6);
+          this.audio.play('pickup');onToast(`${baby.userData.name} está seguindo você! Volte ao círculo verde do Refúgio.`,6);
           this.onProgress?.();this.onCheckpoint?.();
         }
       }else this.rescueHold=0;
     }
     this.hatchlings.forEach((baby,i)=>{if(!baby.visible)return;
       baby.userData.ring.rotation.z+=dt*.5;
-      animateHatchling(baby,time,dt,i,i===this.carriedIndex);
+      animateHatchling(baby,time,dt,i,i===this.carriedIndex,dragon,
+        baby===approaching?this.rescueHold/RESCUE_HOVER_SECONDS:0);
       if(i!==this.carriedIndex)baby.position.y=HATCHLING_POSITIONS[i][1]+Math.sin(time*2+i)*1.2;
     });
     if(this.nest.visible)this.nest.children[0].rotation.z+=dt*.22;

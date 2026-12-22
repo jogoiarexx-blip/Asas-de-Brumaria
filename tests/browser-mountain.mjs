@@ -128,7 +128,7 @@ try{
     const {market,water,tide}=g.world;
     if(!market.geometry.attributes.position.count||!Number.isFinite(tide.value)||
        water.geometry.parameters.width/2<region.passes[1].east+50)throw Error('Cenário incompleto');
-    const paths=[];
+    const paths=[],points=g.progression.points;
     const start=d.group.position.clone(),wind=d.windStrength,yaw=d.yaw;
     d.setWind(0);
     for(const pass of region.passes){
@@ -142,7 +142,7 @@ try{
         let steps=0;
         while(dir*(end-d.group.position.x)>0&&steps<360){
           d.update(1/30,input,steps/30);
-          g.updateCamera(1/30);
+          g.updateCamera(1/30);g.updateExpedition(1/30);
           if(Math.abs(d.group.position.z-pass.z)>2||!Number.isFinite(g.camera.position.y))throw Error('Desvio no túnel');
           steps++;
         }
@@ -151,9 +151,11 @@ try{
       }
     }
     d.group.position.copy(start);d.setWind(wind);d.yaw=yaw;g.cameraOrbit.yaw=yaw;
+    if(!g.survey.crossed.every(Boolean)||g.progression.points!==points+5)
+      throw Error('Recompensas de travessia ausentes ou duplicadas');
     return {paths,coast:market.name,span:water.geometry.parameters.width};
   });
-  assert.equal(crossing.paths.length,4);
+  assert.equal(crossing.paths.length,6);
 
   const survey=await run('Bandos, pinhais e descobertas nos ninhos',()=>{
     const g=window.__brumariaQAGame,d=g.dragon,w=g.mountain.wildlife;
@@ -242,6 +244,7 @@ try{
   const restore=await run('Restaurar campanha da montanha ao recarregar',async()=>{
     const g=window.__brumariaQAGame;
     if(g.expedition.phase!=='boss'||g.expedition.boatsSunk!==3)throw Error('Save perdeu barcos e chefe');
+    if(!g.survey.crossed.every(Boolean))throw Error('Save perdeu as travessias');
     if(!g.survey.flocks.every(Boolean)||!g.survey.nests.every(Boolean))throw Error('Save perdeu as descobertas das montanhas');
     if(g.dragon.group.position.x>650)throw Error('Save distante não voltou ao portal');
     await g.loadMountain();

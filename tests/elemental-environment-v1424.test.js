@@ -102,7 +102,7 @@ test('surf moves independently while new islands fade into view',()=>{
 
 test('enemies telegraph shots with emissive eyes and patterned wings',()=>{
  const enemy=read('../src/entities/EnemyDragon.js');
- assert.match(enemy,/const charging=this\.state==='chase'&&this\.fireCooldown<\.65/);
+ assert.match(enemy,/const charging=this\.aimTime>0/);
  assert.match(enemy,/eye\.emissiveIntensity=charging/);
  assert.match(enemy,/const stripeGeo=new THREE\.PlaneGeometry/);
  assert.match(enemy,/this\.proxy\.visible/);
