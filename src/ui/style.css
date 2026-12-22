@@ -286,3 +286,11 @@ body.photo-mode .photo-exit:hover{opacity:1}
 /* Recuperação de módulo HTTP 503 — botão acessível no painel de erro. */
 .fatal #retry-game-load{padding:13px 18px;border-radius:9px;border:1px solid #f0bf92;background:#e8c98a;color:#16232b;font-weight:900;cursor:pointer;min-height:44px}
 .fatal #retry-game-load:focus-visible{outline:3px solid #fff;outline-offset:3px}
+
+#cup-total{margin-left:8px;color:#98e7dd;font-variant-numeric:tabular-nums}
+.cup-race{margin-top:8px;border-left:3px solid #ffae60;background:#103842}
+.cup-race:nth-child(2){border-color:#6ef7ff}
+.cup-race:last-child{border-color:#ffda60}
+.cup-race .cup-record{color:#f5d998;font-weight:800;font-variant-numeric:tabular-nums}
+.training-status{max-width:94vw;white-space:normal;text-align:center;font-variant-numeric:tabular-nums}
+@media(max-width:500px){.cup-race{flex-direction:column}.cup-race button{width:100%}}

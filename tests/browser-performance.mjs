@@ -147,5 +147,84 @@ try{
     g.updateCamera(.2);g.world.updateDetail(g.camera.position,.5);
   });
   await measure('mountain-boss');
+  // Isolate gate cost from weather, terrain LOD and camera movement. Run last
+  // so no simulated finishes or resource uploads can affect the three samples.
+  const cup=await page.evaluate(async()=>{
+    const THREE=await import('three');
+    const {Training,CIRCUITS}=await import('./src/systems/Training.js');
+    const g=window.__brumariaPerfGame,r=g.renderer,scene=new THREE.Scene();
+    const camera=new THREE.PerspectiveCamera(60,16/9,.1,200);
+    const dragon={riding:true,airborne:true,speed:25,group:{position:new THREE.Vector3()}};
+    const wins=[],t=new Training(scene,null,id=>wins.push(id));
+    r.render(scene,camera);
+    const textures=r.info.memory.textures;
+    let draws=0,passed=0;
+    for(const [id,def] of Object.entries(CIRCUITS)){
+      t.update(26,0,dragon);
+      if(!t.start(id).ok)throw Error('Locked '+id);
+      for(const [x,y,z] of def.checkpoints){
+        if(!t.waypoint?.equals(dragon.group.position.set(x,y,z)))throw Error('Wrong target '+id);
+        if(def.gold&&y-g.world.heightAt(x,z)<7.5)throw Error('Low clearance '+[id,x,y,z]);
+        if(t.progress===0){
+          camera.position.set(x,y,z+25);camera.lookAt(t.waypoint);
+          r.render(scene,camera);
+          if(r.info.render.calls!==1)throw Error('Gate draws '+r.info.render.calls);
+          draws=r.info.render.calls;
+        }
+        t.update(1,0,dragon);passed++;
+      }
+      if(t.active||t.waypoint||t.gate.visible)throw Error('Gate still active');
+    }
+    r.render(scene,camera);
+    if(r.info.render.calls!==0||scene.children.length!==1)throw Error('Extra scene nodes');
+    const addedTextures=r.info.memory.textures-textures;
+    const restored=new Training(new THREE.Scene(),null,null,t.best);
+    if(JSON.stringify(restored.best)!==JSON.stringify(t.best))throw Error('Lost records');
+    const identity=t.gate;
+    t.update(26,0,dragon);t.start('tide');
+    dragon.group.position.copy(t.waypoint);dragon.speed=1;t.update(.1,0,dragon);
+    if(t.progress!==0)throw Error('Ignored minimum speed');
+    dragon.speed=25;dragon.airborne=false;t.update(.1,0,dragon);
+    if(t.progress!==0)throw Error('Accepted grounded rider');
+    dragon.airborne=true;
+    for(const _ of CIRCUITS.tide.checkpoints){dragon.group.position.copy(t.waypoint);t.update(2,0,dragon);}
+    if(t.best.tide!==8000||t.gate!==identity)throw Error('Lost best or rebuilt gate');
+    wins.pop();
+    t.update(26,0,dragon);t.start('grand');t.update(331,0,dragon);
+    if(t.active||t.gate.visible||wins.length!==7)throw Error('Timeout awarded a win');
+    t.gate.geometry.dispose();t.gate.material.dispose();
+    return {wins,passed,draws,addedTextures,records:t.best};
+  });
+  assert.equal(cup.wins.length,7);
+  assert.equal(cup.passed,52);
+  assert.equal(cup.addedTextures,0);
+  assert.deepEqual(cup.records,{tide:8000,wind:9000,grand:12000});
+  console.log('CUP_BUDGET '+JSON.stringify(cup));
+  const stable=await page.evaluate(()=>{
+    const g=window.__brumariaPerfGame,t=g.training,d=g.dragon;
+    g.inMountain=false;g.expedition.inRegion=false;
+    d.mount();g.hero.setMounted(true);
+    const start=g.progression.points;
+    const button=id=>document.getElementById('train-'+id);
+    for(const id of ['start','tide','wind','grand']){
+      d.group.position.set(0,25,0);d.airborne=false;
+      t.update(26,0,d);
+      // The stable intentionally skips DOM updates while closed.
+      g.ui.stable.classList.remove('hidden');g.ui.renderStable(g);
+      if(id==='start'&&!button('tide').disabled)throw Error('Cup unlocked early');
+      if(id!=='grand'&&!button('grand').disabled)throw Error('Final unlocked early');
+      button(id).click();
+      if(!t.active||t.mode!==(id==='start'?'basic':id))throw Error('Could not enter '+id);
+      d.airborne=true;d.speed=30;
+      for(const p of t.definition.checkpoints){
+        d.group.position.fromArray(p);t.update(1,0,d);
+      }
+    }
+    g.ui.stable.classList.remove('hidden');g.ui.renderStable(g);
+    return {points:g.progression.points-start,records:g.saveSystem.read().cup,
+      total:document.getElementById('cup-total').textContent};
+  });
+  assert.deepEqual(stable,{points:13,records:cup.records,total:'3 / 3'});
+  console.log('CUP_STABLE '+JSON.stringify(stable));
   writeFileSync('artifacts/perf-metrics.json',JSON.stringify({environment:'GitHub Actions Ubuntu, headless Chromium with SwiftShader',results:reports},null,2));
 }finally{await browser.close();}

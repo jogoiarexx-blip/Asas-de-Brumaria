@@ -1,3 +1,9 @@
+## Copa das Marés
+
+- Após o primeiro treino, pouse na vila e abra o estábulo com T. Rasante das Conchas tem oito aros sobre o mar. Subida do Véu Azul passa por duas correntes de ar em nove aros.
+- Conclua as duas provas para liberar a Volta das Nove Ilhas. São doze aros e seis pontos de treino na chegada. O melhor tempo e a medalha de cada prova ficam no salvamento.
+- A indicação de altura mostra quanto subir ou descer até o próximo aro. Os sete circuitos usam uma única malha de duas faixas coloridas, sem textura ou sombra adicional.
+
 ## Sombras e distância de desenho
 
 - O cavaleiro, os dragões e os moradores com modelos animados usam uma silhueta simplificada para projetar sombras. O desenho dos personagens mantém os vértices, texturas e animações originais.

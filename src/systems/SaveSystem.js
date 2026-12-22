@@ -1,3 +1,4 @@
+import {readCup} from './TrainingConfig.js';
 import {readSurvey} from './MountainSurvey.js';
 import {readGrottoes} from './CoastalTravel.js';
 import {PREVIOUS_ISLAND_SPACING,migrateLegacyMapPoint,migrateSeparatedIslandPoint} from '../world/IslandLayout.js';
@@ -37,7 +38,7 @@ export function normalizeSave(payload){
   return {
     version:1,layoutVersion:3,islandLayoutVersion:2,portalVersion:2,
     mission:{stage,progress:count(m.progress,MAX_PROGRESS[stage]),crystals:bools(m.crystals,3),targets:bools(m.targets,3),hatchlings:bools(m.hatchlings,3),carriedIndex:Number.isInteger(m.carriedIndex)&&m.carriedIndex>=0&&m.carriedIndex<3?m.carriedIndex:-1,rescueHold:finite(m.rescueHold,0,1.25),enemies:Array.from({length:3},(_,i)=>finite(m.enemies?.[i],0,3,3))},
-    progression:payload.progression,
+    progression:payload.progression,cup:readCup(payload.cup),
     contracts:isPlainObject(payload.contracts)?payload.contracts:null,
     weather:normalizeWeather(payload.weather),
     dayNight:normalizeDayCycle(payload.dayNight),
