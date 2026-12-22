@@ -203,11 +203,14 @@ try{
   const stable=await page.evaluate(()=>{
     const g=window.__brumariaPerfGame,t=g.training,d=g.dragon;
     g.inMountain=false;g.expedition.inRegion=false;
+    d.mount();g.hero.setMounted(true);
     const start=g.progression.points;
     const button=id=>document.getElementById('train-'+id);
     for(const id of ['start','tide','wind','grand']){
       d.group.position.set(0,25,0);d.airborne=false;
-      t.update(26,0,d);g.ui.renderStable(g);
+      t.update(26,0,d);
+      // The stable intentionally skips DOM updates while closed.
+      g.ui.stable.classList.remove('hidden');g.ui.renderStable(g);
       if(id==='start'&&!button('tide').disabled)throw Error('Cup unlocked early');
       if(id!=='grand'&&!button('grand').disabled)throw Error('Final unlocked early');
       button(id).click();
@@ -217,6 +220,7 @@ try{
         d.group.position.fromArray(p);t.update(1,0,d);
       }
     }
+    g.ui.stable.classList.remove('hidden');g.ui.renderStable(g);
     return {points:g.progression.points-start,records:g.saveSystem.read().cup,
       total:document.getElementById('cup-total').textContent};
   });
