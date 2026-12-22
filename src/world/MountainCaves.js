@@ -1,8 +1,9 @@
-// Both tunnels run east–west. The same cross sections drive the scenery,
+// All three tunnels run east–west. The same cross sections drive the scenery,
 // map and flight volumes. No cave data is loaded on the first map.
 export const PASSES=[
   {name:'Gruta das Marés',west:868,east:1044,z:-207,altitude:17,accent:0x65ead8,ink:'#65ead8',phase:0},
-  {name:'Galeria do Sol',west:1104,east:1256,z:222,altitude:26,accent:0xffb75a,ink:'#ffb75a',phase:2}
+  {name:'Galeria do Sol',west:1104,east:1256,z:222,altitude:26,accent:0xffb75a,ink:'#ffb75a',phase:2},
+  {name:'Abóbada de Ametista',west:1060,east:1284,z:-320,altitude:32,accent:0xd59bff,ink:'#d59bff',phase:4,amethyst:true}
 ];
 
 export function caveSections(pass){
@@ -92,6 +93,18 @@ export function buildCaves(THREE,region){
           tri(v,tip,[x,y+3.5,base],pass.accent,1.25);
           tri(u,tip,[x,y-2.4,base],pass.accent,1);
           tri(v,tip,[x,y-2.4,base],pass.accent,.8);
+        }
+        // Amethyst fans in the ceiling and at both entrances. Their facets
+        // join the existing rock batch and stay clear of the flight corridor.
+        if(pass.amethyst&&(i%4===0||i===sections.length-1)){
+          const mouth=i===0||i===sections.length-1;
+          for(const offset of [-1,0,1]){
+            const u=x+offset*2.2,d=side*(span-2+Math.abs(offset)*1.5);
+            const y=mouth?roof+6:roof;
+            const tip=[u+side,y-(mouth?11:7)+Math.abs(offset)*3,z+d];
+            const base=[[u-2,y,z+d],[u,y,z+d-2],[u+2,y,z+d],[u,y,z+d+2]];
+            for(let f=0;f<4;f++)tri(tip,base[f],base[(f+1)%4],f%2?0x9153ee:0xe7c6ff,1.1+f*.28);
+          }
         }
         last={outside,inside};
       }

@@ -1,3 +1,4 @@
+import {RESCUE_HOVER_SECONDS} from '../systems/RescueRules.js';
 import {CUP,cupLock,medal,raceTime} from '../systems/TrainingConfig.js';
 import {THERMALS} from '../entities/FlightFlow.js';
 import { ISLANDS, QUEST_DEFS } from '../world/config.js';
@@ -228,6 +229,10 @@ export class UI {
       if(this.bondLabel)this.bondLabel.textContent=info.next===null?`ELO NV ${info.level} · MÁXIMO`:`ELO NV ${info.level} · ${Math.floor(info.xp-info.floor)}/${info.next-info.floor}`;
       if(this.bondBar)this.bondBar.style.width=Math.round(info.fraction*100)+'%';
     }
+    if(this.mapMountain!==game.inMountain){
+      this.mapMountain=game.inMountain;
+      document.querySelector('.map-head span').textContent=game.inMountain?'MONTANHAS':'MAPA DAS ILHAS';
+    }
     if(game.inMountain){
       const exp=game.expedition,counts=game.survey.status;
       const total=exp.phase==='boss'?12:3,done=exp.phase==='boats'?exp.boatsSunk:exp.phase==='boss'?12-exp.bossHealth:3;
@@ -242,7 +247,8 @@ export class UI {
           'Retorne pelo portal a oeste para completar a expedição e receber +3 pontos.';
         const wings=game.survey.flocks.includes(false)?' Vigília das Asas · Siga cada seta colorida por 2 s.':'';
         const eggs=game.survey.nests.includes(false)?' Berçários da Bruma · Voe baixo nos círculos dourados.':'';
-        this.questDesc.textContent=objective+wings+eggs;
+        const caves=game.survey.crossed.includes(false)?' Atravesse os túneis coloridos do radar.':'';
+        this.questDesc.textContent=objective+wings+eggs+caves;
         this.questProgress.replaceChildren();
         for(let i=0;i<total;i++){const dot=document.createElement('div');dot.className='quest-tick'+(i<done?' done':'');this.questProgress.append(dot);}
       }
@@ -306,16 +312,29 @@ export class UI {
       bossHealth:game.expedition.bossHealth,activeContract:contractTarget,activeContractType:contractKey,training:game.training.active});
     if(game.inMountain&&game.expedition.phase==='complete'){
       this.questGuide.textContent=game.survey.flocks.includes(false)?'Acompanhe cada seta colorida por 2 s, a até 34 m do líder.':
-        game.survey.nests.includes(false)?'Procure círculos dourados sobre os pinhais a oeste, norte e sudeste.':'Exploração concluída · Volte pelo portal a oeste.';
+        game.survey.nests.includes(false)?'Procure círculos dourados sobre os pinhais a oeste, norte e sudeste.':
+        game.survey.crossed.includes(false)?'Atravesse as galerias pelas linhas coloridas do radar.':'Exploração concluída · Volte pelo portal a oeste.';
     }
     if(frontierTarget)this.questGuide.textContent=frontierTarget.kind==='relic'
       ?`FRONTEIRA · ${frontierTarget.label} · ${frontierTarget.remaining} pendente(s) · atravesse em voo.`
       :`FRONTEIRA · ${frontierTarget.label} · pressione F para lançar fogo e use Q para esquivar.`;
+    const rescuing=!game.inMountain&&missions.stage===5&&!game.training.active&&!contractTarget&&!frontierTarget;
+    if(rescuing&&dragon.riding){
+      const baby=missions.carriedIndex>=0?missions.hatchlings[missions.carriedIndex]:
+        missions.hatchlings.find(b=>b.position===target);
+      if(baby){
+        const name=baby.userData.name;
+        this.questGuide.textContent=missions.carriedIndex>=0?
+          `${name} em escolta · Volte ao ninho abaixo de 65 km/h.`:
+          missions.rescueHold>0?`${name} · Confiança ${Math.round(100*missions.rescueHold/RESCUE_HOVER_SECONDS)}% · Mantenha o ritmo.`:
+          `${name} · Fique a até 9 m e reduza para 43 km/h por 1,25 s.`;
+      }
+    }
     const tip=document.getElementById('quest-hint');
     if(tip){
       const islandHint=game.inMountain
         ?(game.bossAttackState.warned||game.bossCounterTime>0?null:game.survey.hint)
-        :atPort&&!game.training.active&&!contractTarget
+        :rescuing?null:atPort&&!game.training.active&&!contractTarget
         ?'Véu Azul ao norte · Conchas ao sul. Siga o veleiro azul para o sul.'
         :game.islandActivities?.hint(position);
       tip.textContent=islandHint??'';
@@ -347,8 +366,21 @@ export class UI {
       :campaignEnemy??frontierEnemy;
     const toEnemy=enemy?enemy.position.clone().sub(dragon.group.position):null;
     const locked=dragon.riding&&toEnemy&&toEnemy.length()<165&&dragon.forward().dot(toEnemy.normalize())>.78;
-    this.targetLock.classList.toggle('hidden',!locked);
-    if(locked)this.targetLock.textContent=`◆ ${enemy===frontierEnemy?'GUARDIÃO':'SENTINELA'} NA MIRA · ${Math.ceil(enemy.health)}/${enemy.maxHealth}`;
+    // An attack from behind matters even when a different dragon is in the reticle.
+    let threat=null;
+    if(!game.inMountain&&dragon.riding){
+      for(const group of [game.enemies.enemies,nearGuardians]){
+        for(const e of group){
+          if(e.active&&e.alive&&e.aimTime>0&&(!threat||e.style.windup-e.aimTime<threat.style.windup-threat.aimTime))threat=e;
+        }
+      }
+    }
+    this.targetLock.classList.toggle('hidden',!locked&&!threat);
+    this.targetLock.classList.toggle('incoming',!!threat);
+    if(threat){
+      const bearing=headingToObjective(position,threat.position,dragon.yaw);
+      this.targetLock.textContent=`⚠ ${bearing?.symbol??''} ${threat.style.name} · ESQUIVE OU ATIRE!`;
+    }else if(locked)this.targetLock.textContent=`◆ ${enemy===frontierEnemy?'GUARDIÃO':enemy.style.name.toUpperCase()} NA MIRA · ${Math.ceil(enemy.health)}/${enemy.maxHealth}`;
     const near=hero.group.position.distanceTo(dragon.group.position)<10.5;
     const nearNpc=!dragon.riding?game.villagers.nearby(hero.group.position,5.5):null;
     const nearWild=!dragon.riding&&!nearNpc?game.wildDragons.nearby(hero.group.position,8.2,true):null;
@@ -383,7 +415,8 @@ export class UI {
     const ctx=this.ctx,W=this.mini.width,H=this.mini.height;
     // Keep the distant objective inside the radar when island separation grows.
     const objectiveRange=target?Math.hypot(target.x-position.x,target.z-position.z):0;
-    const s=objectiveRange>250?Math.max(.055,Math.min(.30,(Math.min(W,H)*.43)/objectiveRange)):.30;
+    // The north gallery is beyond the old radar radius at the portal.
+    const s=mountain&&position.x>650?Math.min(.3,Math.min(W,H)*.44/Math.max(410,objectiveRange)):objectiveRange>250?Math.max(.055,Math.min(.30,(Math.min(W,H)*.43)/objectiveRange)):.30;
     ctx.clearRect(0,0,W,H);ctx.fillStyle='#0b3645';ctx.fillRect(0,0,W,H);
     const mx=x=>W/2+(x-position.x)*s, my=z=>H/2+(z-position.z)*s;
     ctx.fillStyle='#4e8d76';ctx.strokeStyle='#8bc19c';ctx.lineWidth=1;
@@ -417,13 +450,16 @@ export class UI {
     if(position.x>650&&mountain){
       // Mark both mouths without replacing the current mission target.
       ctx.save();
-      for(const pass of mountain.passes??[]){
-        ctx.strokeStyle=pass.ink;ctx.lineWidth=1.5;
+      for(const [i,pass] of (mountain.passes??[]).entries()){
+        const done=mountain.wildlife?.survey.crossed[i];
+        ctx.strokeStyle=done?'#9ab9b3':pass.ink;ctx.lineWidth=done?1:2;
+        ctx.globalAlpha=done?.55:1;
         ctx.beginPath();ctx.moveTo(mx(pass.west),my(pass.z));ctx.lineTo(mx(pass.east),my(pass.z));ctx.stroke();
         for(const end of [pass.west,pass.east]){
           ctx.beginPath();ctx.arc(mx(end),my(pass.z),3,0,Math.PI*2);ctx.stroke();
         }
       }
+      ctx.globalAlpha=1;
       const wildlife=mountain.wildlife;
       if(wildlife){
         wildlife.leaders.forEach(({x,z,yaw},i)=>{

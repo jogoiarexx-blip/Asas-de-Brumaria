@@ -4,7 +4,8 @@ import {limitedTurn,pursuitYaw,shortestAngle} from '../systems/combatMath.js';
 import {approach,clamp} from '../utils/math.js';
 import {actorVisualLevel,shouldAnimateActor,enemySimulationStep} from '../systems/ActorLOD.js';
 import {dragonMeshVisibility} from '../systems/DragonMeshLOD.js';
-import {enemyCombatPlan} from '../systems/EnemyTactics.js';
+import {batchRigidMeshes} from '../utils/rigBatch.js';
+import {enemyCombatPlan,STYLES,aimStep} from '../systems/EnemyTactics.js';
 import {buildDragonProxy} from './DragonProxy.js';
 import {pushScallopedFan,membraneFromTriangles,boneBetween} from './WingGeometry.js';
 
@@ -76,6 +77,9 @@ function enemyModel(color,accent) {
       mark.rotation.set(-.23,side*.22,side*.15);mark.castShadow=false;
     }
   }
+  let merged=0;
+  for(const pivot of [root,head,...wings.map(w=>w.elbow)])merged+=batchRigidMeshes(pivot).removed;
+  root.userData.rigidBatchedParts=merged;
   return {root,head,wings,tail,eye};
 }
 export const ENEMY_SPAWNS=[
@@ -89,7 +93,7 @@ export const ENEMY_SPAWNS=[
 });
 export class EnemyDragon {
   constructor(scene,world,data,index){
-    this.world=world;this.index=index;
+    this.world=world;this.index=index;this.style=STYLES[index%STYLES.length];this.aimTime=0;
     this.anchor=new THREE.Vector3(data.x,data.y,data.z);
     this.group=new THREE.Group();this.model=enemyModel(data.color,data.accent);this.group.add(this.model.root);
     this.proxy=buildDragonProxy(data.color,data.accent,{enemy:true});this.proxy.visible=false;this.group.add(this.proxy);
@@ -101,7 +105,7 @@ export class EnemyDragon {
     this.state='patrol';this.phase=index*2.3;this.fireCooldown=2+index*.55;
     this.hurtPulse=0;this.evadeTime=0;this.tactic='patrol';this.decisionTimer=0;this.visualClock=0;this.visualLevel='full';this.simulationCarry=0;
   }
-  setActive(value){this.active=value;this.group.visible=value&&this.alive&&this.visualLevel!=='hidden';}
+  setActive(value){if(!value)this.aimTime=0;this.active=value;this.group.visible=value&&this.alive&&this.visualLevel!=='hidden';}
   setDetail(observer,tier,camera,forward){
     this.visualLevel=actorVisualLevel(observer,this.group.position,camera,forward,tier,'enemy');
     const visibility=dragonMeshVisibility(this.visualLevel);
@@ -113,7 +117,7 @@ export class EnemyDragon {
     if(!this.active||!this.alive)return false;
     this.health=Math.max(0,this.health-Math.max(0,amount));this.hurtPulse=.42;this.evadeTime=1.15;
     // Cancel a nearly released salvo when hit; defensive movement takes priority.
-    this.fireCooldown=Math.max(this.fireCooldown,.48);
+    this.aimTime=0;this.fireCooldown=Math.max(this.fireCooldown,.48);
     if(this.health<=0){this.alive=false;this.group.visible=false;return true;}
     return false;
   }
@@ -131,8 +135,9 @@ export class EnemyDragon {
     if(this.state==='chase'){
       const direction=this.scratchDirection.subVectors(p,origin).normalize();
       destination.copy(p).addScaledVector(direction,-plan.retreat);
-      destination.x-=direction.z*plan.flank;destination.z+=direction.x*plan.flank;
-      destination.y=p.y+Math.sin(time*1.1+this.phase)*6+(this.index-1)*4;
+      const flank=plan.mode==='flank'?plan.flank*this.style.flank:plan.flank;
+      destination.x-=direction.z*flank;destination.z+=direction.x*flank;
+      destination.y=p.y+Math.sin(time*1.1+this.phase)*6+this.style.altitude*clamp((distance-20)/48,0,1);
     } else {
       const a=time*.23+this.phase;
       destination.set(this.anchor.x+Math.cos(a)*40,this.anchor.y+Math.sin(a*1.6)*9,this.anchor.z+Math.sin(a)*40);
@@ -140,19 +145,30 @@ export class EnemyDragon {
     const intendedYaw=pursuitYaw(origin,destination);
     this.yaw=limitedTurn(this.yaw,intendedYaw,dt*(this.state==='chase'?1.2:.76));
     this.group.rotation.y=this.yaw;
-    const desiredSpeed=this.state==='chase'?plan.speed:16;
+    const desiredSpeed=plan.mode==='flank'&&this.health>1?this.style.speed:plan.speed;
     this.speed=approach(this.speed,desiredSpeed,dt*9);
     origin.x=clamp(origin.x-Math.sin(this.yaw)*this.speed*dt,-700,650);
     origin.z=clamp(origin.z-Math.cos(this.yaw)*this.speed*dt,-700,700);
     const floor=this.world.heightAt(origin.x,origin.z)+15;
     origin.y=THREE.MathUtils.damp(origin.y,Math.max(floor,clamp(destination.y,22,88)),1.25,dt);
+    // Lock a lead point once. The player can dodge after the tell or cancel
+    // the charge with a hit. No retargeting at the instant of release.
+    const wasAiming=this.aimTime>0;
+    const angle=shortestAngle(pursuitYaw(origin,p)-this.yaw);
+    this.aimTime=aimStep(this.aimTime,dt,this.style,distance,angle,
+      this.state==='chase'&&this.fireCooldown<=0&&this.evadeTime<=0);
+    if(!wasAiming&&this.aimTime>0){
+      const lead=Math.min(this.style.lead,distance/70);
+      this.scratchPredicted.copy(p).addScaledVector(player.forward(),player.speed*lead);
+      this.scratchPredicted.y+=.4;
+    }
     // AI, cooldowns, movement and fire remain active at full frequency.
     // Only transforms of the decorative rig are rate-limited at a distance.
     this.visualClock+=dt;
     if(shouldAnimateActor(this.visualLevel,this.visualClock)){
     this.visualClock=0;
     const {root,wings,head,tail,eye}=this.model;
-    const charging=this.state==='chase'&&this.fireCooldown<.65;
+    const charging=this.aimTime>0;
     eye.emissiveIntensity=charging?1.4+Math.sin(time*25)*.38:.45+this.hurtPulse*1.45;
     root.rotation.z=THREE.MathUtils.damp(root.rotation.z,-shortestAngle(intendedYaw-this.yaw)*.20,2.8,dt);
     root.rotation.x=Math.sin(time*2+this.phase)*.04-this.hurtPulse*.28;
@@ -163,18 +179,15 @@ export class EnemyDragon {
       elbow.rotation.z=side*(-.12+Math.sin(time*7.1+this.phase-.7)*.18);
     });
     tail.forEach((joint,i)=>joint.rotation.y=Math.sin(time*3-this.phase-i*.6)*(.11+i*.025));
-    head.rotation.x=Math.sin(time*3.5+this.phase)*.06;
+    head.rotation.x=Math.sin(time*3.5+this.phase)*.06+(charging?.24*this.aimTime/this.style.windup:0);
     }
-    if(this.state==='chase'&&distance<105&&distance>14&&this.fireCooldown<=0){
-      const aimed=pursuitYaw(origin,p);
-      if(Math.abs(shortestAngle(aimed-this.yaw))<.30){
-        this.fireCooldown=2.7+this.index*.38;
-        const muzzle=this.scratchMuzzle.copy(origin);muzzle.x-=Math.sin(this.yaw)*4.6;muzzle.y+=1.1;muzzle.z-=Math.cos(this.yaw)*4.6;
-        const lead=Math.min(.45,distance/70);
-        const predicted=this.scratchPredicted.copy(p).addScaledVector(player.forward(),player.speed*lead);
-        predicted.y+=.4;
-        onShot(muzzle,predicted.sub(muzzle).normalize(),this);
-      }
+    if(this.aimTime>=this.style.windup){
+      this.aimTime=0;this.fireCooldown=2.7+this.index*.38-this.style.windup;
+      const muzzle=this.scratchMuzzle.copy(origin);
+      muzzle.x-=Math.sin(this.yaw)*4.6;muzzle.y+=1.1;muzzle.z-=Math.cos(this.yaw)*4.6;
+      const direction=this.scratchDirection.subVectors(this.scratchPredicted,muzzle);
+      if(direction.lengthSq()>1&&Math.abs(shortestAngle(pursuitYaw(muzzle,this.scratchPredicted)-this.yaw))<1.2)
+        onShot(muzzle,direction.normalize(),this);
     }
   }
 }
@@ -183,7 +196,7 @@ export class EnemySquad {
     this.enemies=ENEMY_SPAWNS.map((data,i)=>new EnemyDragon(scene,world,data,i));
     this.active=false;
   }
-  setActive(value){this.active=value;this.enemies.forEach(e=>e.setActive(value));}
+  setActive(value){if(!value)this.aimTime=0;this.active=value;this.enemies.forEach(e=>e.setActive(value));}
   get alive(){return this.enemies.filter(e=>e.alive);}
   nearest(position){
     let best=null,dist=Infinity;

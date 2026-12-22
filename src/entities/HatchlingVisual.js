@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {batchRigidMeshes} from '../utils/rigBatch.js';
 import {hatchlingPose} from './CreatureMotion.js';
 
 // Three rescue hatchlings share their geometry. Only palette and transforms differ.
@@ -19,6 +20,9 @@ const wingGeo=(()=>{
 const pupilMat=new THREE.MeshBasicMaterial({color:0x15394b});
 const whiteMat=new THREE.MeshStandardMaterial({color:0xf4ffff,roughness:.26});
 const sparkleMat=new THREE.MeshBasicMaterial({color:0xffffff});
+const ringGeo=new THREE.TorusGeometry(4,.16,5,28);
+const beamGeo=new THREE.CylinderGeometry(.12,.8,15,7,1,true);
+const beamMat=new THREE.MeshBasicMaterial({color:0x83ffc7,transparent:true,opacity:.14,side:THREE.DoubleSide,depthWrite:false});
 const colors=[
   {body:0x69bb91,belly:0xc0eed3,wing:0x58a88d,detail:0x3a8b77,iris:0x61b6be},
   {body:0x8daae6,belly:0xe0e9fb,wing:0x7b94db,detail:0x5768b3,iris:0x4d91dd},
@@ -80,27 +84,66 @@ export function buildHatchling(index){
     crest.rotation.x=-.30;
   }
   const glow=new THREE.MeshBasicMaterial({color:0xa5ffd0,transparent:true,opacity:.65,side:THREE.DoubleSide,depthWrite:false});
-  const ring=new THREE.Mesh(new THREE.TorusGeometry(4,.16,5,28),glow);
+  const ring=new THREE.Mesh(ringGeo,glow);
   ring.rotation.x=.2;group.add(ring);
-  const beam=new THREE.Mesh(new THREE.CylinderGeometry(.12,.8,15,7,1,true),new THREE.MeshBasicMaterial({color:0x83ffc7,transparent:true,opacity:.14,side:THREE.DoubleSide,depthWrite:false}));
+  const beam=new THREE.Mesh(beamGeo,beamMat);
   beam.position.y=7.5;group.add(beam);
-  group.userData.ring=ring;
+  group.userData.name=['Trevo','Íris','Favo'][index];
+  group.userData.ring=ring;group.userData.beam=beam;
+  group.userData.rigidBatchedParts=batchRigidMeshes(root,{preserve:[body]}).removed+
+    batchRigidMeshes(head).removed;
   group.userData.babyRig={root,body,head,tail,eyes:group.userData.eyes};
   return group;
 }
 
-export function animateHatchling(baby,time,dt,index,carried=false){
+export function animateHatchling(baby,time,dt,index,carried=false,dragon,trust=0){
   const rig=baby.userData.babyRig;
   if(!rig)return;
   const pose=hatchlingPose(time,index,carried);
   const ease=(value,target,speed=9)=>THREE.MathUtils.damp(value,target,speed,Math.max(0,dt));
+  const {ring,beam}=baby.userData;
+  ring.visible=beam.visible=!carried;
+  const p=dragon?.group.position;
+  let alert=false;
+  if(p){
+    const pos=baby.position,yaw=dragon.yaw??0;
+    if(carried){
+      rig.root.visible=true;
+      // Follow behind the outer wing. Keep the side consistent through turns.
+      const side=index===1?-1:1,back=6+Math.min(3,dragon.speed*.06);
+      const x=p.x+Math.sin(yaw)*back+side*Math.cos(yaw)*5;
+      const z=p.z+Math.cos(yaw)*back-side*Math.sin(yaw)*5;
+      const y=p.y+2.8+Math.sin(time*3.5+index)*.45;
+      if(Math.hypot(pos.x-x,pos.y-y,pos.z-z)>25)pos.set(x,y,z);
+      else pos.set(ease(pos.x,x,10),ease(pos.y,y,8),ease(pos.z,z,10));
+      baby.rotation.y=yaw;
+      rig.root.rotation.z=ease(rig.root.rotation.z,(dragon.bank??0)*.6);
+      rig.head.rotation.y=ease(rig.head.rotation.y,side*.32);
+    }else{
+      const distance=pos.distanceTo(p);
+      // The remote beacon remains visible without animating an unseen rig.
+      if(distance>145){rig.root.visible=false;return;}
+      rig.root.visible=true;
+      const near=distance<40&&dragon.riding;
+      alert=near&&distance<18&&dragon.speed>12;
+      if(near&&distance>1){
+        const angle=Math.atan2(pos.x-p.x,pos.z-p.z)-baby.rotation.y;
+        baby.rotation.y+=Math.atan2(Math.sin(angle),Math.cos(angle))*(1-Math.exp(-5*dt));
+      }
+      rig.head.rotation.y=ease(rig.head.rotation.y,0);
+      rig.root.rotation.z=ease(rig.root.rotation.z,0);
+      ring.material.color.setHex(alert?0xff9955:trust>0?0xffe288:0xa5ffd0);
+      ring.scale.setScalar(1-.38*trust);
+      beam.visible=distance>18;
+    }
+  }
   rig.body.scale.y=ease(rig.body.scale.y,.75*pose.breath,5);
-  rig.head.rotation.x=ease(rig.head.rotation.x,pose.headPitch);
+  rig.head.rotation.x=ease(rig.head.rotation.x,pose.headPitch+(alert?.28:0)-trust*.15);
   rig.head.rotation.z=ease(rig.head.rotation.z,pose.headRoll,5);
   rig.tail.rotation.y=ease(rig.tail.rotation.y,pose.tailYaw,6);
   for(const eye of rig.eyes)eye.scale.y=ease(eye.scale.y,pose.eyeOpen,11);
   for(const {w,side} of baby.userData.wings){
-    w.rotation.z=ease(w.rotation.z,side*(.14+pose.wingFlap),8);
+    w.rotation.z=ease(w.rotation.z,side*(.14+pose.wingFlap+(alert?.38:0)),8);
     w.rotation.x=ease(w.rotation.x,side*.09,6);
   }
 }

@@ -690,7 +690,7 @@ export class Game {
       this.mountain.update(dt,this.elapsed,this.dragon.group.position);
       if(this.inMountain&&this.mountain.wildlife){
         const {leaders,nests}=this.mountain.wildlife;
-        const event=this.survey.update(dt,this.dragon,leaders,nests);
+        const event=this.survey.update(dt,this.dragon,leaders,nests,this.mountain.passes);
         if(event){
           if(event.reward)this.progression.grant(event.reward);
           this.audio.play('complete');this.ui.toast(event.message,5);this.saveGame();

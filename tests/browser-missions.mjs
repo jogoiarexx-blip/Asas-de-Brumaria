@@ -85,6 +85,30 @@ try{
   });
   assert.equal(targets.stage,4);
 
+  const warnings=await run('Mira fixa, interrupção e perfis de combate',async()=>{
+    const THREE=await import('three');
+    const {EnemyDragon,ENEMY_SPAWNS}=await import('./src/entities/EnemyDragon.js');
+    const victim={group:new THREE.Group(),riding:true,speed:0,forward:()=>new THREE.Vector3(0,0,-1)};
+    return ENEMY_SPAWNS.map((data,i)=>{
+      const enemy=new EnemyDragon(new THREE.Scene(),{heightAt:()=>0},data,i);
+      enemy.setActive(true);enemy.yaw=0;enemy.fireCooldown=0;
+      const p=victim.group.position.copy(enemy.position);p.z-=85;
+      const shots=[],tick=n=>{for(let frame=0;frame<n;frame++)
+        enemy.update(.05,frame*.05,victim,(origin,dir)=>shots.push(dir.clone()));};
+      tick(4);
+      if(!enemy.aimTime||shots.length)throw Error('Disparo sem aviso');
+      enemy.takeHit(1);tick(6);
+      if(enemy.aimTime||shots.length)throw Error('Dano não interrompeu disparo');
+      enemy.evadeTime=0;enemy.fireCooldown=0;enemy.yaw=0;
+      p.copy(enemy.position);p.z-=85;
+      tick(3);const fixed=enemy.scratchPredicted.clone();p.x+=8;tick(20);
+      if(!fixed.equals(enemy.scratchPredicted)||shots.length!==1)throw Error('Mira ou recarga incorreta');
+      if(!enemy.model.root.userData.rigidBatchedParts)throw Error('Sem agrupamento');
+      return enemy.style.name;
+    });
+  });
+  assert.equal(new Set(warnings).size,3);
+
   const combat=await run('Três sentinelas derrotadas com tiros e colisão',()=>{
     const g=window.__brumariaQAGame;
     for(let i=0;i<3;i++){
@@ -111,6 +135,14 @@ try{
     g.dragon.group.position.copy(baby.position);g.dragon.speed=8;
     for(let i=0;i<26;i++)g.missions.update(.05,g.elapsed+i*.05,g.dragon,()=>{});
     if(g.missions.carriedIndex!==0)throw Error('Filhote não foi recolhido');
+    if(baby.userData.ring.visible||baby.userData.beam.visible||!baby.userData.rigidBatchedParts)
+      throw Error('Marcador ou agrupamento incorreto');
+    const yaw=g.dragon.yaw;
+    g.dragon.yaw=Math.PI/2;
+    for(let j=0;j<16;j++)g.missions.update(.05,g.elapsed+j*.05,g.dragon,()=>{});
+    if(baby.position.x-g.dragon.group.position.x<5||baby.position.z>=g.dragon.group.position.z)
+      throw Error('Filhote não acompanhou a curva');
+    g.dragon.yaw=yaw;
     g.dragon.group.position.copy(g.missions.nest.position);g.dragon.speed=5;
     g.missions.update(.05,g.elapsed+2,g.dragon,()=>{});
     if(g.missions.progress!==1||!g.missions.hatchlings[0].userData.rescued)throw Error('Entrega não registrada');

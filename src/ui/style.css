@@ -207,9 +207,9 @@ body:has(#controller-status.connected) .gamepad-help{opacity:.92}
  #hud .map-panel{top:45px;right:8px;width:116px;padding:6px}#hud #mini-map{width:102px;height:102px;margin:4px 0}
  #hud .map-head,#hud .map-footer{font-size:7px}
  #hud .bottom-hud{left:8px;bottom:100px}#hud .status-card{width:170px;padding:7px}
- #hud .status-card .stat-head{font-size:8px}#hud .stable-toggle{right:8px;top:195px;bottom:auto;padding:7px}
+ #hud .status-card .stat-head{font-size:8px}#hud .stable-toggle{right:8px;top:210px;bottom:auto;padding:7px}
 }
-@media(max-height:560px) and (orientation:landscape){#hud .bottom-hud{bottom:69px}#hud .status-card{width:166px}#hud .stable-toggle{top:155px}}
+@media(max-height:560px) and (orientation:landscape){#hud .bottom-hud{bottom:69px}#hud .status-card{width:166px}#hud .stable-toggle{top:auto;bottom:12px}}
 
 /* Graphics startup progress stays inside the 2D menu; 3D simulation is paused. */
 .graphics-preparation{margin-top:15px;padding:13px 14px;border-radius:12px;border:1px solid #8ccfc088;background:#061e2fc9;color:#d5efe8;max-width:400px}
@@ -294,3 +294,8 @@ body.photo-mode .photo-exit:hover{opacity:1}
 .cup-race .cup-record{color:#f5d998;font-weight:800;font-variant-numeric:tabular-nums}
 .training-status{max-width:94vw;white-space:normal;text-align:center;font-variant-numeric:tabular-nums}
 @media(max-width:500px){.cup-race{flex-direction:column}.cup-race button{width:100%}}
+
+@media(max-height:560px) and (orientation:landscape) and (pointer:coarse){
+  #hud .stable-toggle{top:47px;right:132px;bottom:auto}
+}
+#hud .target-lock.incoming{background:#621e1bea;border:1px solid #ffbe8c;border-radius:8px;color:#fff4cd;padding:6px 10px;text-align:center;max-width:86vw}
