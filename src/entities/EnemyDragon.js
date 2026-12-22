@@ -10,7 +10,7 @@ import {buildDragonProxy} from './DragonProxy.js';
 import {pushScallopedFan,membraneFromTriangles,boneBetween} from './WingGeometry.js';
 
 // Malha leve e original, com asas de duas juntas, cauda articulada e cabeça animada.
-function enemyModel(color,accent) {
+function enemyModel(color,accent,index) {
   const root=new THREE.Group();
   const main=new THREE.MeshStandardMaterial({color,roughness:.7,flatShading:true});
   const dark=new THREE.MeshStandardMaterial({color:0x292034,roughness:.82,flatShading:true});
@@ -27,7 +27,9 @@ function enemyModel(color,accent) {
   add(head,new THREE.ConeGeometry(.49,1.1,6),main,0,.02,-1.43,.85,1,.9).rotation.x=-Math.PI/2;
   for(const side of [-1,1]){
     add(head,new THREE.SphereGeometry(.17,8,6),eye,side*.58,.55,-.85);
-    const horn=add(head,new THREE.ConeGeometry(.16,.91,5),dark,side*.53,.95,-.3);horn.rotation.z=-side*.4;
+    const horn=add(head,new THREE.ConeGeometry(.16,.91,5),dark,side*.53,.95,-.3);horn.rotation.z=-side*[.7,.22,.46][index];
+    horn.rotation.x=[.28,.85,-.16][index];
+    horn.scale.y=[.84,1.68,1.26][index];
     add(root,new THREE.SphereGeometry(1,9,7),main,side*.85,-.61,1.1,.43,.65,.65);
   }
   const wings=[];
@@ -55,7 +57,11 @@ function enemyModel(color,accent) {
     tail.push(joint);tailParent=joint;
   }
   const tip=add(tailParent,new THREE.ConeGeometry(.45,1.25,3),wingSkin,0,0,.92);tip.rotation.x=Math.PI/2;
-  for(let i=0;i<4;i++) add(root,new THREE.ConeGeometry(.22,.74,4),dark,0,.77,-.5+i*.65);
+  for(let i=0;i<4;i++){
+    const height=index===2?1.42-i*.22:index===1?.72:.48;
+    const spine=add(root,new THREE.ConeGeometry(.22,height,4),dark,0,.58+height*.29,-.5+i*.65);
+    spine.rotation.x=index===2?.44:.22;
+  }
   // v1.7.2: pescoço, mandíbula, placas no ventre, garras e crista de cauda.
   const neck=add(root,new THREE.CylinderGeometry(.5,.78,1.3,7),main,0,.22,-1.55);neck.rotation.x=-1.2;
   add(head,new THREE.SphereGeometry(1,8,6),dark,0,-.08,-.95,.5,.2,.85);
@@ -95,7 +101,7 @@ export class EnemyDragon {
   constructor(scene,world,data,index){
     this.world=world;this.index=index;this.style=STYLES[index%STYLES.length];this.aimTime=0;
     this.anchor=new THREE.Vector3(data.x,data.y,data.z);
-    this.group=new THREE.Group();this.model=enemyModel(data.color,data.accent);this.group.add(this.model.root);
+    this.group=new THREE.Group();this.model=enemyModel(data.color,data.accent,index);this.group.add(this.model.root);
     this.proxy=buildDragonProxy(data.color,data.accent,{enemy:true});this.proxy.visible=false;this.group.add(this.proxy);
     this.scratchDestination=new THREE.Vector3();this.scratchDirection=new THREE.Vector3();
     this.scratchMuzzle=new THREE.Vector3();this.scratchPredicted=new THREE.Vector3();

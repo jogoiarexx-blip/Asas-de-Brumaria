@@ -6,14 +6,16 @@ import {hatchlingPose} from './CreatureMotion.js';
 const bodyGeo=new THREE.SphereGeometry(1,14,10);
 const eyeGeo=new THREE.SphereGeometry(1,12,10);
 const pawGeo=new THREE.SphereGeometry(1,9,7);
+const spotGeo=new THREE.SphereGeometry(1,6,4);
 const hornGeo=new THREE.ConeGeometry(1,1,5);
 const wingGeo=(()=>{
   const g=new THREE.BufferGeometry();
   g.setAttribute('position',new THREE.Float32BufferAttribute([
     0,0,0,  .85,.09,-.48,  2.15,.03,-.64,
-    1.94,-.04,.19,  1.54,-.07,.88,  .62,-.03,.76
+    1.69,.04,-.17,  1.94,-.04,.19,  1.42,.04,.44,
+    1.54,-.07,.88,  .91,.03,.63,  .62,-.03,.76
   ],3));
-  g.setIndex([0,1,5,1,2,3,1,3,4,1,4,5]);
+  g.setIndex([0,1,8,1,2,3,1,3,4,1,4,5,1,5,6,1,6,7,1,7,8]);
   g.computeVertexNormals();
   return g;
 })();
@@ -53,14 +55,22 @@ export function buildHatchling(index){
   add(head,bodyGeo,mats.belly,0,-.24,-.57,.66,.30,.48);
   for(const side of [-1,1]){
     add(head,pawGeo,mats.body,side*.60,-.20,-.46,.31,.25,.29);
-    const eye=new THREE.Group();eye.position.set(side*.54,.13,-.54);head.add(eye);
+    const eye=new THREE.Group();eye.position.set(side*.52,.15,-.59);head.add(eye);
+    // Ear fins and muzzle details share the head's opaque material batches.
+    const ear=add(head,pawGeo,mats.detail,side*.81,.44,.15,.18,.35,.12);
+    ear.rotation.z=-side*(.78+.19*index);ear.rotation.x=.34;
+    const inner=add(head,pawGeo,mats.belly,side*.82,.47,.065,.09,.23,.07);
+    inner.rotation.copy(ear.rotation);
+    add(head,spotGeo,mats.detail,side*.2,-.106,-.965,.059,.044,.051);
+    for(let spot=0;spot<2;spot++)
+      add(head,spotGeo,mats.belly,side*(.708+spot*.09),-.235+spot*.053,-.72+spot*.04,.048,.04,.045);
     add(eye,eyeGeo,mats.detail,0,0,0,.255,.29,.135);
     add(eye,eyeGeo,whiteMat,0,0,-.035,.221,.245,.135);
     add(eye,eyeGeo,mats.iris,0,-.012,-.151,.158,.18,.067);
     add(eye,eyeGeo,pupilMat,0,-.018,-.206,.090,.128,.047);
     add(eye,eyeGeo,sparkleMat,-side*.047,.070,-.238,.040,.044,.025);
     (group.userData.eyes??=[]).push(eye);
-    const horn=add(head,hornGeo,mats.detail,side*.54,.72,.23,.15,.32,.17);
+    const horn=add(head,hornGeo,mats.detail,side*.49,.75,.23,.15,.34+.08*index,.17);
     horn.rotation.z=-side*.45;horn.rotation.x=-.20;
     // Four separate paws, not adult-length straight columns.
     for(const z of [-.69,.86]){
@@ -143,7 +153,7 @@ export function animateHatchling(baby,time,dt,index,carried=false,dragon,trust=0
   rig.tail.rotation.y=ease(rig.tail.rotation.y,pose.tailYaw,6);
   for(const eye of rig.eyes)eye.scale.y=ease(eye.scale.y,pose.eyeOpen,11);
   for(const {w,side} of baby.userData.wings){
-    w.rotation.z=ease(w.rotation.z,side*(.14+pose.wingFlap+(alert?.38:0)),8);
+    w.rotation.z=ease(w.rotation.z,side*(.25+pose.wingFlap+(alert?.38:0)),8);
     w.rotation.x=ease(w.rotation.x,side*.09,6);
   }
 }

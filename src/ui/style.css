@@ -207,7 +207,7 @@ body:has(#controller-status.connected) .gamepad-help{opacity:.92}
  #hud .map-panel{top:45px;right:8px;width:116px;padding:6px}#hud #mini-map{width:102px;height:102px;margin:4px 0}
  #hud .map-head,#hud .map-footer{font-size:7px}
  #hud .bottom-hud{left:8px;bottom:100px}#hud .status-card{width:170px;padding:7px}
- #hud .status-card .stat-head{font-size:8px}#hud .stable-toggle{right:8px;top:210px;bottom:auto;padding:7px}
+ #hud .status-card .stat-head{font-size:8px}#hud .stable-toggle{right:8px;top:232px;bottom:auto;padding:7px}
 }
 @media(max-height:560px) and (orientation:landscape){#hud .bottom-hud{bottom:69px}#hud .status-card{width:166px}#hud .stable-toggle{top:auto;bottom:12px}}
 
