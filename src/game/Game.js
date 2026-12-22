@@ -1,3 +1,4 @@
+import {cupLock} from '../systems/TrainingConfig.js';
 import {FlightTrails} from '../world/FlightTrails.js';
 import {CoastalLife} from './CoastalLife.js';
 import * as THREE from 'three';
@@ -135,7 +136,7 @@ export class Game {
       this.progression.grant(reward);this.progression.circuits++;
       if(mode==='basic')this.missions.trainingCompleted();
       this.saveGame();this.ui.renderStable(this);
-    });
+    },this.savedData?.cup);
     this.dragon.setSpecies(this.progression.species,SPECIES[this.progression.species]);
     this.dragon.setStats(this.progression.stats);
     this.dragonModelReady=this.speciesModels.select(this.progression.species);
@@ -498,6 +499,8 @@ export class Game {
     this.saveGame();this.audio.play('mount');this.ui.toast(`${SPECIES[id].name} é agora seu companheiro!`,4);this.ui.renderStable(this);
   }
   startTraining(mode='basic'){
+    const lock=cupLock(mode,this.progression.circuits,this.training.best);
+    if(lock){this.ui.toast(lock);return;}
     if(mode==='advanced'&&this.progression.circuits<1){this.ui.toast('Conclua primeiro o Desafio dos Ventos.');return;}
     if(mode==='coast'&&this.progression.circuits<1){this.ui.toast('Conclua primeiro o Desafio dos Ventos.');return;}
     if(mode==='frontier'&&this.progression.circuits<2){this.ui.toast('Complete dois circuitos antes da Travessia das Sete Ilhas.');return;}
@@ -510,7 +513,7 @@ export class Game {
     if(!this.started&&!manual)return false;
     const p=this.dragon.group.position,h=this.coast?.anchor??this.hero._dismountMotion?.end??this.hero.group.position;
     const payload={version:1,layoutVersion:3,islandLayoutVersion:2,portalVersion:2,savedAt:new Date().toISOString(),mission:this.missions.snapshot(),progression:this.progression.snapshot(),
-      frontier:this.frontier.snapshot(),grottoes:[...this.coast.found],
+      cup:{...this.training.best},frontier:this.frontier.snapshot(),grottoes:[...this.coast.found],
       contracts:this.contracts.snapshot(),weather:this.weather.snapshot(),dayNight:this.dayNight.snapshot(),discoveries:this.discovery.snapshot(),
       wildBonds:this.wildBonds.snapshot(),expedition:this.expedition.snapshot(),survey:this.survey.snapshot(),islandActivities:this.islandActivities.snapshot(),
       player:{x:p.x,y:p.y,z:p.z,yaw:this.dragon.yaw,health:this.health,energy:this.dragon.energy,mounted:this.dragon.riding,airborne:this.dragon.airborne,heroX:h.x,heroZ:h.z}};

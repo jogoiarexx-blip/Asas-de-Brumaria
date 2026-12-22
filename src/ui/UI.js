@@ -1,3 +1,4 @@
+import {CUP,cupLock,medal,raceTime} from '../systems/TrainingConfig.js';
 import {THERMALS} from '../entities/FlightFlow.js';
 import { ISLANDS, QUEST_DEFS } from '../world/config.js';
 import {MOUNTAIN_PORTAL} from '../systems/ExpeditionRules.js';
@@ -7,7 +8,6 @@ import {FLOCKS,REVEAL_RADIUS} from '../systems/MountainSurvey.js';
 import {headingToObjective,missionNextStep,shouldShowMountainHint} from '../systems/ObjectiveGuidance.js';
 import {SPECIES,SKILLS} from '../systems/Progression.js';
 import {CONTRACTS} from '../systems/VillageContracts.js';
-import {CIRCUITS} from '../systems/Training.js';
 import {LANDMARKS} from '../systems/Discovery.js';
 import {WILD_DRAGON_DEFS} from '../systems/WildBonds.js';
 export class UI {
@@ -36,6 +36,24 @@ export class UI {
     document.getElementById('train-advanced').addEventListener('click',()=>game.startTraining('advanced'));
     document.getElementById('train-coast').addEventListener('click',()=>game.startTraining('coast'));
     document.getElementById('train-frontier').addEventListener('click',()=>game.startTraining('frontier'));
+    this.cupRows=[];
+    const list=document.getElementById('cup-races');
+    for(const [mode,def] of Object.entries(CUP)){
+      const row=document.createElement('div'),info=document.createElement('div');
+      const title=document.createElement('strong'),hint=document.createElement('small');
+      const rules=document.createElement('small'),best=document.createElement('small');
+      const button=document.createElement('button');
+      row.className='training-footer cup-race';
+      title.textContent=def.label;
+      hint.textContent=def.hint;
+      rules.textContent=`${def.checkpoints.length} aros · ${def.minSpeed} m/s ou mais · Ouro até ${def.gold}s · Prata até ${def.silver}s · Bronze em menos de ${def.seconds}s`;
+      best.className='cup-record';
+      button.type='button';button.id='train-'+mode;
+      button.setAttribute('aria-label','Iniciar '+def.label);
+      button.addEventListener('click',()=>game.startTraining(mode));
+      info.append(title,hint,rules,best);row.append(info,button);list.append(row);
+      this.cupRows.push({mode,def,best,button});
+    }
     document.getElementById('stable-preview-motion').addEventListener('change',event=>{
       game.stablePreview?.setMotion(event.target.value);
     });
@@ -163,6 +181,15 @@ export class UI {
     const coast=document.getElementById('train-coast');
     coast.disabled=!atVillage||game.training.active||game.training.cooldown>0||p.circuits<1;
     coast.textContent=p.circuits<1?'DESBLOQUEIA APÓS 1 TREINO':game.training.cooldown>0?`RECARGA ${Math.ceil(game.training.cooldown)}s`:'ROTA DOS PENHASCOS';
+    const times=game.training.best;
+    document.getElementById('cup-total').textContent=Object.keys(times).length+' / '+this.cupRows.length;
+    for(const {mode,def,best,button} of this.cupRows){
+      const lock=cupLock(mode,p.circuits,times);
+      const ms=times[mode];
+      best.textContent=ms?`${medal(def,ms)} · Recorde de ${raceTime(ms)}`:lock||'Sem tempo registrado';
+      button.disabled=!!lock||start.disabled;
+      button.textContent=lock?'BLOQUEADA':game.training.cooldown>0?start.textContent:(ms?'REPETIR':'VOAR')+' · +'+def.reward+' PT';
+    }
     const frontier=document.getElementById('train-frontier');
     frontier.disabled=!atVillage||game.training.active||game.training.cooldown>0||p.circuits<2;
     frontier.textContent=p.circuits<2?'DESBLOQUEIA APÓS 2 TREINOS':game.training.cooldown>0?`RECARGA ${Math.ceil(game.training.cooldown)}s`:'TRAVESSIA DAS SETE ILHAS';
@@ -304,7 +331,12 @@ export class UI {
     this.contractStatus.classList.toggle('hidden',!activeContract);
     if(activeContract)this.contractStatus.textContent=`${contract.title} · ${state.collected.filter(Boolean).length}/${contract.points.length}${state.status==='ready'?' · VOLTE AO NPC':contract.requiresFire?' · USE FOGO':''}`;
     this.trainingStatus.classList.toggle('hidden',!game.training.active);
-    if(game.training.active)this.trainingStatus.textContent=`TREINO ${CIRCUITS[game.training.mode].label} · ${game.training.progress}/${game.training.definition.checkpoints.length} · ${Math.ceil(game.training.seconds)}s`;
+    if(game.training.active){
+      const {definition,progress,seconds,waypoint}=game.training;
+      const dy=Math.round(waypoint.y-position.y);
+      const climb=Math.abs(dy)<4?'Nível do aro':(dy>0?'↑ ':'↓ ')+Math.abs(dy)+' m';
+      this.trainingStatus.textContent=`${definition.label} · ${progress}/${definition.checkpoints.length} · ${Math.ceil(seconds)}s · ${climb}`;
+    }
     const campaignEnemy=!game.inMountain&&missions.stage===4?game.enemies.nearest(dragon.group.position):null;
     const nearGuardians=game.inMountain?[]:game.frontier.activeGuardians;
     const frontierEnemy=nearGuardians.reduce((best,e)=>!best||

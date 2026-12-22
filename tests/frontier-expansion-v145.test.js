@@ -78,9 +78,9 @@ test('new biome geometry uses only two instanced batches and integrates with str
  assert.match(world,/new THREE\.InstancedMesh\(geometry,material,count\)/);
  assert.match(world,/this\.addObstacle\(x,ground,z,crystal\?/);
  assert.match(world,/if\(accents\)accents\.visible=/);
- assert.match(training,/this\.ringResources=\{ringGeometry,ringMaterial\}/);
- assert.match(training,/frontier:new THREE\.MeshBasicMaterial/);
- const expected=Object.values(CIRCUITS).reduce((n,c)=>n+c.checkpoints.length,0);
+ assert.match(training,/this\.gate=makeGate\(\);scene\.add\(this\.gate\)/);
+ assert.match(training,/frontier:0x84e8ff/);
+ const expected=['basic','advanced','coast','frontier'].reduce((n,id)=>n+CIRCUITS[id].checkpoints.length,0);
  assert.equal(expected,23);
 });
 
