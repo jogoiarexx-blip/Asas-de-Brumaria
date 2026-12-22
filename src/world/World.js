@@ -823,7 +823,9 @@ export class World {
     }
   }
   updateDetail(observer,dt=0,flight=null,camera=null){
-    if(this.visualStreamingEnabled)this.detailStream.step(1);
+    // Retain shared scenery, but suspend island builds and texture prefetch in the mountains.
+    const streamIslands=this.visualStreamingEnabled&&!this.mountainRegion;
+    if(streamIslands)this.detailStream.step(1);
     // Fade newly streamed coast geometry on its own material: no extra draw calls,
     // and no opacity changes to shared foliage or gameplay colliders.
     for(const [id,value] of this.coastFade){
@@ -842,9 +844,11 @@ export class World {
     // Stream a distant coast/tree batch and its 512px preview in advance.
     const predicted=flight?.airborne?predictFlightIsland(flight.position,flight.direction,
       flight.speed,ISLANDS):null;
-    this.terrainTextures.updateFocus(observer,ISLANDS);
-    this.terrainTextures.prefetchAhead(predicted);
-    if(this.visualStreamingEnabled)this.detailStream.plan(observer,this.detailTier,
+    if(!this.mountainRegion){
+      this.terrainTextures.updateFocus(observer,ISLANDS);
+      this.terrainTextures.prefetchAhead(predicted);
+    }
+    if(streamIslands)this.detailStream.plan(observer,this.detailTier,
       {prefetchIsland:predicted});
     const state=applyIslandVisibility(observer,this.detailTier,ISLANDS,this.foliageByIsland,this.grassByIsland);
     for(const island of ISLANDS){

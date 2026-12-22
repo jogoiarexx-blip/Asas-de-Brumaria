@@ -1,3 +1,9 @@
+## Travessia entre mapas
+
+- Aproxime-se da ilha do portal sem carregar o segundo mapa. Entre no aro montado depois de liberar o fogo para viajar até as Montanhas da Sombra.
+- A tela de viagem mostra o destino e as etapas de preparação. O voo, o combate e os cronômetros ficam pausados até o cenário estar pronto.
+- Ao voltar, o jogo libera os objetos, materiais e colisões das montanhas. As descobertas e a missão ficam salvas. Se a entrada falhar, tente de novo pelo portal.
+
 ## Escolta dos filhotes e galerias da montanha
 
 - Trevo, Íris e Favo reagem à aproximação. O aro fica laranja se o dragão vier rápido demais e dourado durante o resgate. Acompanhe a confiança no painel e escolte cada filhote até o ninho.

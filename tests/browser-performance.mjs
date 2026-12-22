@@ -139,10 +139,11 @@ try{
   await page.evaluate(async()=>{
     const g=window.__brumariaPerfGame;
     g.missions.stage=3;g.missions.refreshVisible();
-    await g.loadMountain();
-    g.expedition.boatHealth=[0,0,0];g.expedition.phase='boss';g.expedition.inRegion=true;
-    g.inMountain=true;g.mountain.refresh();
     g.dragon.mount();g.hero.setMounted(true);g.dragon.airborne=true;
+    g.dragon.group.position.set(632,44,-192.5);
+    await g.updateExpedition(.05);
+    if(!g.inMountain)throw Error('O teste de desempenho não atravessou o portal');
+    g.expedition.boatHealth=[0,0,0];g.expedition.phase='boss';g.mountain.refresh();
     g.dragon.group.position.set(1100,82,105);g.dragon.speed=0;
     g.updateCamera(.2);g.world.updateDetail(g.camera.position,.5);
   });
@@ -200,9 +201,9 @@ try{
   assert.equal(cup.addedTextures,0);
   assert.deepEqual(cup.records,{tide:8000,wind:9000,grand:12000});
   console.log('CUP_BUDGET '+JSON.stringify(cup));
-  const stable=await page.evaluate(()=>{
+  const stable=await page.evaluate(async()=>{
     const g=window.__brumariaPerfGame,t=g.training,d=g.dragon;
-    g.inMountain=false;g.expedition.inRegion=false;
+    await g.resetPosition();
     d.mount();g.hero.setMounted(true);
     const start=g.progression.points;
     const button=id=>document.getElementById('train-'+id);

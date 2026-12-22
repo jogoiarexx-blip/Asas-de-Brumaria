@@ -299,3 +299,27 @@ body.photo-mode .photo-exit:hover{opacity:1}
   #hud .stable-toggle{top:47px;right:132px;bottom:auto}
 }
 #hud .target-lock.incoming{background:#621e1bea;border:1px solid #ffbe8c;border-radius:8px;color:#fff4cd;padding:6px 10px;text-align:center;max-width:86vw}
+
+/* Viagem entre mapas. O diálogo cobre o canvas sem criar recursos WebGL. */
+#map-loading {
+  --haze:#397f84;position:fixed;inset:0;margin:0;border:0;padding:0;
+  width:100%;height:100%;max-width:none;max-height:none;overflow:hidden;
+  color:var(--cream);background:radial-gradient(ellipse at 50% 95%,var(--haze),#102939 54%,#06131f);
+}
+#map-loading.to-mountains{--haze:#746698}
+#map-loading[open]{display:grid;place-items:center}
+#map-loading::backdrop{background:#06131f}
+#map-loading>svg{position:absolute;bottom:0;left:0;width:100%;height:47%;color:var(--haze)}
+.map-journey{position:relative;text-align:center;width:94%;text-shadow:0 2px 9px #031626}
+.map-journey>svg{width:min(42vw,37vh,195px);color:var(--gold)}
+.map-journey>div{color:var(--gold);font-weight:800;font-size:clamp(10px,1.2vw,13px);letter-spacing:.32em;margin-top:2vh}
+.map-journey h2{font:700 clamp(24px,5vw,62px)/1.15 Cinzel,Georgia,serif;margin:1.6vh 0 4vh}
+.map-journey progress{appearance:none;width:min(70vw,364px);height:5px;background:#081825;border:0;border-radius:5px;overflow:hidden}
+.map-journey progress::-webkit-progress-bar{background:#081825}
+.map-journey progress::-webkit-progress-value{background:var(--gold)}
+.map-journey progress::-moz-progress-bar{background:var(--gold)}
+.map-journey p{font-weight:700;font-size:clamp(13px,1.5vw,17px);margin:1.4vh 0;color:#e0f4f2}
+@media(prefers-reduced-motion:no-preference){
+  .map-journey>svg{animation:wayfinder 1.6s ease-in-out infinite alternate}
+  @keyframes wayfinder{to{transform:translateY(-5px);filter:drop-shadow(0 0 8px #f1ca8466)}}
+}

@@ -8,16 +8,21 @@ import {bossMotionTarget,bossMotionStep} from '../systems/BossMotion.js';
 import {bossBattleDestination} from '../systems/BossTactics.js';
 import {shipWaterSplash,SHIP_SPLASH_START,SHIP_SPLASH_DURATION} from '../systems/ShipSplash.js';
 
-// This entire module is dynamically imported ONLY while flying toward the gate.
+// This entire module is dynamically imported ONLY on crossing the gate.
 // Its scene resources and collision volumes are released when leaving the zone.
 export class MountainRegion {
   constructor(scene,world,progress,createWildlife=null){
     this.scene=scene;this.world=world;this.progress=progress;
-    this.root=new THREE.Group();this.root.name='MAPA_MONTANHAS_SOMBRA';scene.add(this.root);
+    this.root=new THREE.Group();this.root.name='MAPA_MONTANHAS_SOMBRA';
     this.obstacles=[];this.boats=[];this.boatSails=[];this.boatMasts=[];this.boatDecks=[];this.boatObstacles=[];this.boatDebrisAges=Array(BOAT_POSITIONS.length).fill(null);this.boatRippleAges=Array(BOAT_POSITIONS.length).fill(null);this.boss=null;this.elapsed=0;this.attackClock=0;this.bossHitFlash=0;
-    this.buildTerrain();buildCaves(THREE,this);this.buildShips();this.buildBoss();this.refresh();
-    this.wildlife=createWildlife?.(this);
-    world.obstacles.push(...this.obstacles);
+    try{
+      this.buildTerrain();buildCaves(THREE,this);this.buildShips();this.buildBoss();this.refresh();
+      this.wildlife=createWildlife?.(this);
+      world.obstacles.push(...this.obstacles);
+      scene.add(this.root);
+    }catch(error){
+      this.unload();throw error;
+    }
   }
   heightAt(x,z){
     const dx=x-1042,dz=z-3,d=Math.hypot(dx,dz);

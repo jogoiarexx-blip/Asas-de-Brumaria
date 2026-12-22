@@ -14,6 +14,7 @@ import {ISLANDS} from '../world/config.js';
 import { Dragon } from '../entities/Dragon.js';
 import { EnemySquad } from '../entities/EnemyDragon.js';
 import {FrontierActivities} from '../systems/FrontierActivities.js';
+import {MOUNT_TRANSITION_SECONDS} from '../entities/mountTransition.js';
 import { Hero } from '../entities/Hero.js';
 import {HeroAssetUI} from '../ui/HeroAssetUI.js';
 import {DragonAssetUI} from '../ui/DragonAssetUI.js';
@@ -41,6 +42,7 @@ import {GraphicsQuality} from '../systems/GraphicsQuality.js';
 import {GraphicsBenchmark,formatBenchmark} from '../systems/GraphicsBenchmark.js';
 import {SkyDome} from '../world/SkyDome.js';
 import {MusicSystem,musicMood} from '../systems/Music.js';
+import {MapLoading} from '../ui/MapLoading.js';
 import {prewarmObject} from '../systems/GpuPrewarm.js';
 import {GraphicsWarmup} from '../systems/GraphicsWarmup.js';
 import {performanceSnapshot,shouldSkipRendering} from '../systems/PerformanceDiagnostics.js';
@@ -50,7 +52,7 @@ import {projectileAdmission} from '../systems/ProjectilePolicy.js';
 import {WildBonds} from '../systems/WildBonds.js';
 import {WildDragons} from '../entities/WildDragons.js';
 import {MountainSurvey} from '../systems/MountainSurvey.js';
-import {ExpeditionProgress,MOUNTAIN_PORTAL,MOUNTAIN_ENTRY,shouldLoadMountain,shouldEnterMountain,shouldExitMountain,shouldHoldMountainGate,shouldUnloadMountain} from '../systems/ExpeditionRules.js';
+import {ExpeditionProgress,MOUNTAIN_PORTAL,MOUNTAIN_ENTRY,isNearMountainPortal,shouldEnterMountain,shouldExitMountain,shouldHoldMountainGate} from '../systems/ExpeditionRules.js';
 import {readGPUSettings,writeGPUSettings,chooseContextOptions,describeRenderer} from '../systems/GPUSettings.js';
 import {bossAttackStep,bossAttackPattern,bossShotDirections,bossPatternLabel} from '../systems/MountainCombat.js';
 import {contactBurstSize} from '../entities/FlightContact.js';
@@ -87,7 +89,10 @@ export class Game {
     this.initGPUOptions();this.updateGraphicsLabel();
     this.saveSystem=new SaveSystem();this.savedData=this.saveSystem.read();
     this.survey=new MountainSurvey(this.savedData?.survey);
-    this.expedition=new ExpeditionProgress(this.savedData?.expedition);this.mountain=null;this.mountainLoading=null;this.inMountain=false;this.bossAttackState={elapsed:0,warned:false};this.bossAttackCount=0;this.bossWarnedPattern=null;this.bossCounterTime=0;this._bossVolleyVector=new THREE.Vector3();this._bossShotDirection=new THREE.Vector3();this._bossPredicted=new THREE.Vector3();this._groundContactPosition=new THREE.Vector3();this.gateLoadingWarned=false;this.gateWarned=false;this.gateMustLeave=false;this.mountainRetryUntil=0;
+    this.expedition=new ExpeditionProgress(this.savedData?.expedition);
+    this.mountain=null;this.inMountain=false;
+    this.mapTransition=null;this.mapLoading=new MapLoading();
+    this.bossAttackState={elapsed:0,warned:false};this.bossAttackCount=0;this.bossWarnedPattern=null;this.bossCounterTime=0;this._bossVolleyVector=new THREE.Vector3();this._bossShotDirection=new THREE.Vector3();this._bossPredicted=new THREE.Vector3();this._groundContactPosition=new THREE.Vector3();this.gateWarned=false;this.gateMustLeave=false;this.mountainRetry=0;
     this.portal=this.makeMountainPortal();
     this.progression=new Progression(this.savedData?.progression);this.autoSaveTime=0;this.lastSaveOk=null;
     this.world=new World(this.scene,this.renderer);
@@ -609,80 +614,113 @@ export class Game {
     const signal=new THREE.Mesh(new THREE.ConeGeometry(4,16,6),new THREE.MeshBasicMaterial({color:0xbacbff,transparent:true,opacity:.5,depthWrite:false}));signal.position.y=14;root.add(signal);
     this.scene.add(root);return root;
   }
-  async loadMountain(){
-    if(this.mountain||this.mountainLoading||this.elapsed<this.mountainRetryUntil)return this.mountainLoading;
-    this.mountainLoading=(async()=>{
-      const [{MountainRegion},{MountainWildlife}]=await Promise.all([
-        import('../world/MountainRegion.js'),import('../world/MountainWildlife.js')
-      ]);
-      const chunk=new MountainRegion(this.scene,this.world,this.expedition,region=>new MountainWildlife(region,this.survey));
-      // v1.6.0: a região fica oculta enquanto texturas e shaders são preparados;
-      // o portão já segura o jogador até `this.mountain` existir.
-      chunk.root.visible=false;
-      try{await prewarmObject(this.renderer,chunk.root,{camera:this.camera,scene:this.scene});}
-      catch(error){console.warn('[Montanhas] Pré-aquecimento ignorado:',error);}
-      chunk.root.visible=true;
-      this.world.mountainRegion=chunk;this.mountain=chunk;
-      this.ui.toast('Montanhas da Sombra carregadas. Siga em frente para entrar!',5);
-    })().catch(error=>{
-      this.mountainRetryUntil=this.elapsed+12;
-      console.warn('Falha ao carregar mapa das montanhas:',error);
-      this.ui.toast('Não foi possível carregar o mapa. Verifique a conexão e tente novamente.',6);
-    }).finally(()=>{this.mountainLoading=null;});
-    return this.mountainLoading;
+  async buildMountain(){
+    const loading=this.mapLoading;
+    // Failed module imports may stay cached in the browser until a reload.
+    const retry=this.mountainRetry;
+    const [{MountainRegion},{MountainWildlife}]=await Promise.all([
+      retry?import(`../world/MountainRegion.js?retry=${retry}`):import('../world/MountainRegion.js'),
+      retry?import(`../world/MountainWildlife.js?retry=${retry}`):import('../world/MountainWildlife.js')
+    ]);
+    loading.step(2,'Montando os vales e as cavernas…');
+    await new Promise(resolve=>requestAnimationFrame(resolve));
+    const chunk=new MountainRegion(this.scene,this.world,this.expedition,region=>new MountainWildlife(region,this.survey));
+    this.mountain=chunk;
+    loading.step(3,'Preparando a luz e as texturas…');
+    chunk.root.visible=false;
+    await prewarmObject(this.renderer,chunk.root,{camera:this.camera,scene:this.scene});
+    chunk.root.visible=true;
+    this.world.mountainRegion=chunk;
   }
   unloadMountain(){
     if(!this.mountain||this.inMountain)return;
     this.survey.resetTracking();
     this.mountain.setBossWarning(false);this.mountain.unload();this.mountain=null;
   }
-  updateExpedition(dt){
-    if(!this.started)return;
-    const pos=this.dragon.group.position,riding=this.dragon.riding;
-    this.portal.visible=!this.inMountain;
-    if(!this.inMountain){
-      const nearPortal=shouldLoadMountain(pos,riding);
-      // Do not reload/re-enter immediately after returning to this same gate.
-      // Leaving the vicinity and approaching again re-arms the portal.
-      if(shouldUnloadMountain(pos))this.gateMustLeave=false;
-      if(nearPortal&&!this.gateMustLeave){
-        if(this.missions.stage<3){
-          if(!this.gateWarned){this.ui.toast('Conclua as runas para liberar fogo antes de entrar nas montanhas!',4);this.gateWarned=true;}
-        }else{this.gateWarned=false;this.loadMountain();}
-      }else this.gateWarned=false;
-      // Stream gate: do not let fast travel outrun the dynamic import.
-      if(!this.gateMustLeave&&shouldHoldMountainGate(pos,riding,this.missions.stage>=3,!!this.mountain)){
-        // Stay just west of the ring until the second map is available.
-        pos.x=Math.min(pos.x,MOUNTAIN_PORTAL.x-MOUNTAIN_PORTAL.enterRadius-2);
-        this.dragon.speed=Math.min(this.dragon.speed,6);
-        if(!this.gateLoadingWarned){
-          this.ui.toast('Carregando Montanhas da Sombra… Aguarde junto ao portal.',4);
-          this.gateLoadingWarned=true;
-        }
-      }else this.gateLoadingWarned=false;
-      if(this.mountain&&!this.gateMustLeave&&shouldEnterMountain(pos,riding)&&this.missions.stage>=3){
-        this.inMountain=true;this.expedition.inRegion=true;
-        this.dragon.resetFlow();this.dragon.verticalVelocity=0;
-        this.dragon.group.position.set(MOUNTAIN_ENTRY.x,Math.max(47,pos.y),MOUNTAIN_ENTRY.z);
-        this.dragon.airborne=true;this.dragon.speed=Math.max(15,this.dragon.speed);
-        this._camTarget?.copy(this.dragon.group.position);
+  placeAtPassage(entering){
+    const dragon=this.dragon,pos=dragon.group.position;
+    this.inMountain=this.expedition.inRegion=entering;
+    this.portal.visible=!entering;
+    this.hero.advanceMountMotion(MOUNT_TRANSITION_SECONDS);
+    dragon.resetFlow();dragon.verticalVelocity=0;dragon.turnAxis=0;
+    dragon.airborne=true;
+    if(entering){
+      pos.set(MOUNTAIN_ENTRY.x,Math.max(47,pos.y),MOUNTAIN_ENTRY.z);
+      dragon.speed=Math.max(15,dragon.speed);
+    }else{
+      pos.set(MOUNTAIN_PORTAL.returnX,Math.max(45,pos.y),MOUNTAIN_PORTAL.returnZ);
+      this.gateMustLeave=true;
+    }
+    // Face away from the gate on both sides, even after a failed crossing.
+    dragon.group.rotation.y=dragon.yaw=entering?-Math.PI/2:Math.PI/2;
+    this.cameraOrbit.yaw=dragon.yaw;
+    this.camera.position.copy(pos);this._camTarget?.copy(pos);
+  }
+  switchMap(destination,respawn=false){
+    if(this.mapTransition)return this.mapTransition;
+    const entering=destination==='mountains',loading=this.mapLoading;
+    this.input.down.clear();this.input.clearActions();
+    this.mapTransition=(async()=>{
+      await loading.open(entering);
+      this.clearProjectiles();
+      if(entering){
+        await this.buildMountain();
+        this.placeAtPassage(true);
+      }else{
+        loading.step(2,'Deixando as montanhas…');
+        this.inMountain=this.expedition.inRegion=false;
+        this.portal.visible=true;
+        this.unloadMountain();
+        if(destination==='village')this.placeInVillage(respawn);
+        else this.placeAtPassage(false);
+        loading.step(3,'Preparando as ilhas…');
+        await this.world.prepareStartingIsland(this.dragon.group.position);
+      }
+      loading.step(4,'Alinhando a câmera…');
+      this.updateCamera(2);
+      this.renderWorld(.35);
+      if(entering){
         this.ui.toast(this.expedition.phase==='boats'?'Montanhas da Sombra · Destrua os barcos ou siga os bandos sobre a mata.':
           this.expedition.phase==='boss'?'Montanhas da Sombra · O dragão colossal ainda vigia os picos.':
           'Montanhas da Sombra · Explore os pinhais e as galerias.',6);
-        this.saveGame();
+      }else if(destination==='portal'){
+        if(this.expedition.completeReturn()){
+          this.progression.grant(3);this.audio.play('complete');
+          this.ui.toast('EXPEDIÇÃO CONCLUÍDA! Montanhas libertadas · +3 pontos de treino!',7);
+        }else this.ui.toast('De volta a Brumária! A missão das montanhas está salva.',4);
       }
-      // Keep the dynamically imported chunk cached near the gateway, then free its GPU resources.
-      if(this.mountain&&shouldUnloadMountain(pos))this.unloadMountain();
+      this.saveGame();
+      await loading.finish();
+    })().catch(error=>{
+      console.warn('Falha na troca de mapa:',error);
+      if(entering){
+        this.mountainRetry++;
+        this.placeAtPassage(false);
+        this.unloadMountain();
+        this.dragon.speed=0;
+      }
+      this.ui.toast('Falha ao preparar o mapa. Você está em Brumária. Tente novamente pelo portal.',6);
+    }).finally(()=>{
+      loading.close();
+      this.input.down.clear();this.input.clearActions();
+      this.clock.getDelta();this.mapTransition=null;
+    });
+    return this.mapTransition;
+  }
+  updateExpedition(dt){
+    if(!this.started||this.mapTransition)return this.mapTransition;
+    const pos=this.dragon.group.position,riding=this.dragon.riding;
+    if(!this.inMountain){
+      if(!shouldEnterMountain(pos,true))this.gateMustLeave=false;
+      if(this.missions.stage<3&&isNearMountainPortal(pos,riding)){
+        if(!this.gateWarned)this.ui.toast('Conclua as runas para liberar fogo antes de entrar nas montanhas!',4);
+        this.gateWarned=true;
+      }else this.gateWarned=false;
+      if(!this.gateMustLeave&&shouldHoldMountainGate(pos,riding,this.missions.stage>=3,!!this.mountain)){
+        return this.switchMap('mountains');
+      }
     }else if(shouldExitMountain(pos,riding)){
-      this.inMountain=false;this.expedition.inRegion=false;this.gateMustLeave=true;
-      this.dragon.resetFlow();this.dragon.verticalVelocity=0;
-      this.dragon.group.position.set(MOUNTAIN_PORTAL.returnX,Math.max(45,pos.y),MOUNTAIN_PORTAL.returnZ);
-      this._camTarget?.copy(this.dragon.group.position);
-      if(this.expedition.completeReturn()){
-        this.progression.grant(3);this.audio.play('complete');
-        this.ui.toast('EXPEDIÇÃO CONCLUÍDA! Montanhas libertadas · +3 pontos de treino!',7);
-      }else this.ui.toast('De volta a Brumária! A missão das montanhas está salva.',4);
-      this.saveGame();this.unloadMountain();
+      return this.switchMap('portal');
     }
     if(this.mountain){
       // refresh() is called only when progression changes; no repeated scene
@@ -1194,14 +1232,18 @@ export class Game {
     this.camera.fov=THREE.MathUtils.damp(this.camera.fov,fov,3,dt);this.camera.updateProjectionMatrix();
   }
   resetPosition(respawn=false){
+    if(this.mapTransition)return this.mapTransition;
+    if(this.inMountain)return this.switchMap('village',respawn);
+    this.placeInVillage(respawn);
+    this.saveGame();
+  }
+  placeInVillage(respawn){
     this.coast?.leave();
     this.dragon.resetFlow();this.dragon.verticalVelocity=0;
-    if(this.inMountain){this.inMountain=false;this.expedition.inRegion=false;this.unloadMountain();}
     const x=8,z=7;this.dragon.group.position.set(x,this.world.groundHeightAt(x,z)+2.58,z);
     this.dragon.yaw=-.5;this.dragon.turnAxis=0;this.dragon.speed=0;this.dragon.airborne=false;this.dragon.energy=Math.max(35,this.dragon.energy);
     if(!this.dragon.riding)this.hero.group.position.set(2,this.world.groundHeightAt(2,11,.52),11);
     if(!respawn)this.ui.toast('Posição restaurada ao vilarejo.');
-    this.saveGame();
     this.camera.position.set(x+12,this.dragon.group.position.y+12,z+19);
     this._camTarget?.copy(this.dragon.group.position);
   }
@@ -1246,6 +1288,7 @@ export class Game {
   }
   frame(){
     const realDt=this.clock.getDelta();
+    if(this.mapTransition)return;
     if(shouldSkipRendering({hidden:document.hidden,webglLost:this.webglLost})){
       this.fpsTime=0;this.frames=0;this.input.clearActions();return;
     }
@@ -1372,6 +1415,7 @@ export class Game {
       if(this.input.consume('r'))this.resetPosition();
       if(this.input.consume('m')){this.audio.muted=!this.audio.muted;this.ui.toast(this.audio.muted?'Áudio desativado':'Áudio ativado');}
       }
+      if(this.mapTransition)return;
       if(this.ui.dialogueOpen)this.input.down.clear();
       // Both movement controllers read the exact same horizontal camera yaw.
       this.input.cameraYaw=this.cameraOrbit.yaw;
@@ -1424,6 +1468,7 @@ export class Game {
       this.enemies.update(dt,this.elapsed,this.dragon,(origin,direction)=>this.spawnProjectile(origin,direction,'enemy'));
       this.updateProjectiles(dt);
       this.updateExpedition(dt);
+      if(this.mapTransition)return;
       this.effects.update(dt);
       this.updateBond(dt);
       // v1.7.1 — trilha: combate por 7 s após dano, tiro inimigo ou acerto.
@@ -1438,6 +1483,15 @@ export class Game {
       this.ui.update(dt,this);
     }else this.dragon.update(dt,{isDown:()=>false},this.elapsed);
     this.updateCamera(dt);
+    this.renderWorld(dt,realDt);
+    const benchmarking=this.benchmark.active;
+    if(benchmarking)this.updateBenchmark(realDt);
+    this.fpsTime+=realDt;this.frames++;
+    if(this.fpsTime>=1){const fps=Math.round(this.frames/this.fpsTime);this.lastKnownFPS=fps;this.ui.setFPS(fps);this.renderDiagnostics(fps);
+      if(this.started && !document.hidden && !benchmarking && this.graphics.sample(fps)){this.applySceneQuality();this.updateGraphicsLabel();this.ui.toast(`Ajuste automático: gráficos ${this.graphics.label}`,3);}
+      this.fpsTime=0;this.frames=0;}
+  }
+  renderWorld(dt,realDt=dt){
     this.updateActorDetail();
     this.world.updateDetail(this.camera.position,dt,{
       position:this.dragon.group.position,airborne:this.dragon.riding&&this.dragon.airborne,
@@ -1449,11 +1503,5 @@ export class Game {
     this.skyDome.update(this.camera,{sun:this.world.sunOrb,moon:this.dayNight.moon,night,time:this.elapsed});
     this.world.prepareShadows(realDt,this.graphics.shadowsActive);
     this.renderer.render(this.scene,this.camera);
-    const benchmarking=this.benchmark.active;
-    if(benchmarking)this.updateBenchmark(realDt);
-    this.fpsTime+=realDt;this.frames++;
-    if(this.fpsTime>=1){const fps=Math.round(this.frames/this.fpsTime);this.lastKnownFPS=fps;this.ui.setFPS(fps);this.renderDiagnostics(fps);
-      if(this.started && !document.hidden && !benchmarking && this.graphics.sample(fps)){this.applySceneQuality();this.updateGraphicsLabel();this.ui.toast(`Ajuste automático: gráficos ${this.graphics.label}`,3);}
-      this.fpsTime=0;this.frames=0;}
   }
 }
