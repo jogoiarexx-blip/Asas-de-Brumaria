@@ -1,3 +1,10 @@
+## Desafio das Três Grutas
+
+- Depois de vencer o dragão colossal, decole e pressione J ou toque em Três Grutas no painel de objetivos. Use o mesmo comando para cancelar. A prova também fica disponível em visitas futuras.
+- O radar indica onde alinhar a aproximação. Cruze a Gruta das Marés e a Abóbada de Ametista para leste. Depois atravesse a Galeria do Sol para oeste. Passe pelo aro colorido na entrada e pelo dourado na saída de cada túnel.
+- O tempo começa no primeiro aro. Ouro até 55 s, prata até 90 s e bronze até 150 s. A primeira vitória concede 4 pontos de treino. O melhor tempo fica salvo. Pousar ou sair do mapa encerra a tentativa.
+- A prova reutiliza o aro das montanhas e só é carregada junto com o segundo mapa.
+
 ## Travessia entre mapas
 
 - Aproxime-se da ilha do portal sem carregar o segundo mapa. Entre no aro montado depois de liberar o fogo para viajar até as Montanhas da Sombra.

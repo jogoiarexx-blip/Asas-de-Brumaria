@@ -1,3 +1,5 @@
+import {CaveTrial} from '../systems/CaveTrial.js';
+
 // All three tunnels run east–west. The same cross sections drive the scenery,
 // map and flight volumes. No cave data is loaded on the first map.
 export const PASSES=[
@@ -119,4 +121,5 @@ export function buildCaves(THREE,region){
   mesh.name='GALERIAS_DA_SOMBRA';
   region.root.add(mesh);
   region.passes=PASSES;
+  region.trial=new CaveTrial(PASSES,region.entryBeacon);
 }

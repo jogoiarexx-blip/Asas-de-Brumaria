@@ -323,3 +323,15 @@ body.photo-mode .photo-exit:hover{opacity:1}
   .map-journey>svg{animation:wayfinder 1.6s ease-in-out infinite alternate}
   @keyframes wayfinder{to{transform:translateY(-5px);filter:drop-shadow(0 0 8px #f1ca8466)}}
 }
+
+#hud #cave-trial{display:block;width:100%;margin-top:8px;padding:7px 4px;cursor:pointer;
+  border:1px solid #bca8ed99;border-radius:6px;color:#f3eaff;background:#56407b88;
+  font:900 10px/1.35 'Nunito Sans',system-ui,sans-serif;letter-spacing:.5px}
+#hud #cave-trial:is(:hover,:focus-visible){border-color:#ecd4ff;background:#684b91}
+#hud .mission-card:has(#cave-trial:not(.hidden)){font-variant-numeric:tabular-nums}
+@media(max-height:560px) and (orientation:landscape){
+  #hud .mission-card:has(#cave-trial:not(.hidden)){max-height:none;padding:6px 9px}
+  #hud .mission-card:has(#cave-trial:not(.hidden)) :is(#mission-extra,#quest-progress){display:none}
+  #hud .mission-card:has(#cave-trial:not(.hidden)) h2{margin:3px 0}
+  #hud #cave-trial{margin-top:3px;padding:5px}
+}
