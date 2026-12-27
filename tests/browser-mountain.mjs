@@ -11,7 +11,7 @@ const page=await browser.newPage({viewport:{width:1280,height:720}});
 const errors=[];
 const mountainRequests=[];
 page.on('request',r=>{
-  if(/\/world\/Mountain(Region|Wildlife|Caves)\.js$/.test(new URL(r.url()).pathname))mountainRequests.push(r.url());
+  if(/\/(world\/Mountain(Region|Wildlife|Caves)|systems\/CaveTrial)\.js$/.test(new URL(r.url()).pathname))mountainRequests.push(r.url());
 });
 page.on('pageerror',e=>errors.push(String(e?.stack??e)));
 page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
@@ -121,7 +121,13 @@ try{
     return {inMountain:g.inMountain,x:g.dragon.group.position.x,added};
   });
   assert.equal(gate.inMountain,true);
-  assert.equal(mountainRequests.length,3);
+  assert.equal(mountainRequests.length,4);
+  await run('A prova não interfere na missão dos barcos',()=>{
+    const g=window.__brumariaQAGame;
+    g.toggleCaveTrial();
+    if(g.mountain.trial.active)throw Error('Prova liberada antes do chefe');
+    return true;
+  });
   assert.ok(await page.evaluate(()=>window.__brumariaQAGame.world.obstacles.length)>=before+gate.added);
   await page.waitForTimeout(300);
   await page.screenshot({path:'artifacts/mountain-entry.png'});
@@ -314,6 +320,45 @@ try{
   });
   assert.equal(boss.phase,'return');
 
+  const trialResult=await run('Três Grutas usa o mesmo aro, salva o recorde e premia uma vez',()=>{
+    const g=window.__brumariaQAGame,d=g.dragon,m=g.mountain;
+    const points=g.progression.points,ring=m.entryBeacon,home=ring.position.clone();
+    const trial=m.trial,button=document.getElementById('cave-trial');
+    const children=m.root.children.length,textures=g.renderer.info.memory.textures;
+    d.airborne=true;
+    g.ui.update(1,g);
+    if(button.classList.contains('hidden'))throw Error('Prova não foi liberada');
+    button.click();g.ui.update(1,g);
+    if(!trial.active||!g.ui.questTitle.textContent.includes('Marés'))throw Error('HUD de largada ausente');
+    button.click();
+    if(trial.active||!ring.position.equals(home))throw Error('Cancelamento perdeu o aro');
+    let best;
+    for(const dt of [.05,.04]){
+      button.click();
+      d.group.position.set(858,17,-207);g.updateExpedition(dt);
+      for(const [index,dir] of [[0,1],[2,1],[1,-1]]){
+        const pass=m.passes[index],entry=dir===1?pass.west:pass.east,exit=dir===1?pass.east:pass.west;
+        const start=d.group.position.clone(),aligned=start.clone().set(entry-dir*10,pass.altitude,pass.z);
+        const steps=Math.ceil(start.distanceTo(aligned)/2);
+        for(let n=1;n<=steps;n++){
+          d.group.position.lerpVectors(start,aligned,n/steps);g.updateExpedition(dt);
+        }
+        for(let x=aligned.x;dir*(exit-x)>=0;x+=dir*2){
+          d.group.position.set(x,pass.altitude,pass.z);g.updateExpedition(dt);
+          if(x===entry&&ring.position.x!==exit)throw Error('Aro de saída desalinhado');
+        }
+      }
+      const saved=g.saveSystem.read().survey.trialBest;
+      if(trial.active||!saved||saved!==g.survey.trialBest||(best&&saved>=best))throw Error('Tempo inválido');
+      if(g.progression.points!==points+4||g.expedition.phase!=='return')throw Error('Prêmio ou campanha incorretos');
+      best=saved;
+    }
+    if(ring!==m.entryBeacon||!ring.position.equals(home)||m.root.children.length!==children||
+        g.renderer.info.memory.textures!==textures)throw Error('A prova duplicou objetos ou texturas');
+    return {best,points:g.progression.points-points};
+  });
+  assert.equal(trialResult.points,4);
+
   const returnTrip=await run('Voltar pelo portal e receber recompensa uma única vez',async()=>{
     const g=window.__brumariaQAGame,base=g.progression.points;
     const trees=g.mountain.obstacles.filter(o=>o.type==='tree');
@@ -348,6 +393,8 @@ try{
     g.updateExpedition(.05);
     await crossing();
     if(!g.inMountain||!g.mountain)throw Error('Nova tentativa não entrou nas montanhas');
+    g.toggleCaveTrial();
+    if(!g.mountain.trial.active||!g.survey.trialBest)throw Error('Recorde ou prova ausente na revisita');
     await g.resetPosition();
     if(g.inMountain||g.mountain||g.progression.points!==points)throw Error('Retorno à vila inválido');
     return {points};

@@ -1,4 +1,4 @@
-import {cupLock} from '../systems/TrainingConfig.js';
+import {cupLock,medal,raceTime} from '../systems/TrainingConfig.js';
 import {FlightTrails} from '../world/FlightTrails.js';
 import {CoastalLife} from './CoastalLife.js';
 import * as THREE from 'three';
@@ -51,7 +51,7 @@ import {projectileLimit} from '../systems/PerformanceBudget.js';
 import {projectileAdmission} from '../systems/ProjectilePolicy.js';
 import {WildBonds} from '../systems/WildBonds.js';
 import {WildDragons} from '../entities/WildDragons.js';
-import {MountainSurvey} from '../systems/MountainSurvey.js';
+import {MountainSurvey,CAVE_TRIAL} from '../systems/MountainSurvey.js';
 import {ExpeditionProgress,MOUNTAIN_PORTAL,MOUNTAIN_ENTRY,isNearMountainPortal,shouldEnterMountain,shouldExitMountain,shouldHoldMountainGate} from '../systems/ExpeditionRules.js';
 import {readGPUSettings,writeGPUSettings,chooseContextOptions,describeRenderer} from '../systems/GPUSettings.js';
 import {bossAttackStep,bossAttackPattern,bossShotDirections,bossPatternLabel} from '../systems/MountainCombat.js';
@@ -503,6 +503,31 @@ export class Game {
     if(this.stablePreview)void this.speciesModels.preview(this.stablePreview.dragon,id);
     this.saveGame();this.audio.play('mount');this.ui.toast(`${SPECIES[id].name} é agora seu companheiro!`,4);this.ui.renderStable(this);
   }
+  toggleCaveTrial(){
+    const trial=this.mountain?.trial;
+    if(!this.inMountain||!trial||this.mapTransition||this.paused||this.benchmark.active||
+       !this.ui.stable.classList.contains('hidden'))return;
+    if(trial.active){
+      trial.stop();this.ui.toast('Prova cancelada. Voo livre nas montanhas.');return;
+    }
+    if(!['return','complete'].includes(this.expedition.phase))return;
+    if(!this.dragon.riding||!this.dragon.airborne){this.ui.toast('Monte no dragão e decole para disputar a prova.');return;}
+    if(this.training.active){this.ui.toast('Termine o treino atual antes de começar a prova.');return;}
+    trial.start();
+    this.ui.toast('Três Grutas · O tempo começa no primeiro aro. Cruze os aros dourados para sair.',5);
+  }
+  updateCaveTrial(dt){
+    const result=this.mountain.trial.update(dt,this.dragon);
+    if(!result)return;
+    if(!result.ms){this.ui.toast(result.message,3);return;}
+    const {record,reward}=this.survey.finishTrial(result.ms);
+    if(reward)this.progression.grant(reward);
+    this.audio.play('complete');
+    const time=raceTime(result.ms);
+    this.ui.toast(medal(CAVE_TRIAL,result.ms)+' · '+time+(record?' · Novo recorde!':'')+
+      (reward?' +'+reward+' pontos.':''),7);
+    this.saveGame();
+  }
   startTraining(mode='basic'){
     const lock=cupLock(mode,this.progression.circuits,this.training.best);
     if(lock){this.ui.toast(lock);return;}
@@ -726,6 +751,7 @@ export class Game {
       // refresh() is called only when progression changes; no repeated scene
       // writes on every frame while exploring the streaming region.
       this.mountain.update(dt,this.elapsed,this.dragon.group.position);
+      const trialActive=this.mountain.trial.active;
       if(this.inMountain&&this.mountain.wildlife){
         const {leaders,nests}=this.mountain.wildlife;
         const event=this.survey.update(dt,this.dragon,leaders,nests,this.mountain.passes);
@@ -734,6 +760,7 @@ export class Game {
           this.audio.play('complete');this.ui.toast(event.message,5);this.saveGame();
         }
       }
+      if(trialActive)this.updateCaveTrial(dt);
     }
     this.bossCounterTime=Math.max(0,this.bossCounterTime-dt);
     const boss=this.mountain?.boss;
@@ -1387,6 +1414,7 @@ export class Game {
         else if(this.input.consume('r'))this.resetPosition();
         else{this.coast.visit(dt);return;}
       }
+      if(this.input.consume('j'))this.toggleCaveTrial();
       this.elapsed+=dt;
       this.world.update(dt,this.elapsed);
       this.landmarks.update(this.elapsed,this.discovery);

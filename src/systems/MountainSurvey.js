@@ -9,10 +9,13 @@ export const NESTS=[
   {name:'Vale',x:1104,z:51}
 ];
 export const REVEAL_RADIUS=64;
+export const CAVE_TRIAL=Object.freeze({gold:55,silver:90,seconds:150,reward:4});
 const FOLLOW_TIME=2;
 const flags=(items,values)=>items.map((_,i)=>values?.[i]===true);
 export function readSurvey(data){
-  return {flocks:flags(FLOCKS,data?.flocks),nests:flags(NESTS,data?.nests),crossed:[0,1,2].map(i=>data?.crossed?.[i]===true)};
+  const ms=data?.trialBest;
+  const trialBest=Number.isSafeInteger(ms)&&ms>0&&ms<=CAVE_TRIAL.seconds*1000?ms:0;
+  return {trialBest,flocks:flags(FLOCKS,data?.flocks),nests:flags(NESTS,data?.nests),crossed:[0,1,2].map(i=>data?.crossed?.[i]===true)};
 }
 
 // Followers travel on offset ellipses a fraction of a second behind the leader.
@@ -34,6 +37,12 @@ export class MountainSurvey {
   }
   resetTracking(){this.crossing=null;this.tracking=-1;this.seconds=0;this.hint='';}
   snapshot(){return readSurvey(this);}
+  finishTrial(ms){
+    const record=!this.trialBest||ms<this.trialBest;
+    const reward=this.trialBest?0:CAVE_TRIAL.reward;
+    if(record)this.trialBest=ms;
+    return {record,reward};
+  }
   get status(){
     return ('BANDOS '+this.flocks.filter(Boolean).length+'/'+FLOCKS.length+
       ' · NINHOS '+this.nests.filter(Boolean).length+'/'+NESTS.length+

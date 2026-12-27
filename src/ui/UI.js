@@ -5,7 +5,7 @@ import { ISLANDS, QUEST_DEFS } from '../world/config.js';
 import {MOUNTAIN_PORTAL} from '../systems/ExpeditionRules.js';
 import {shouldThrottleHUD} from '../systems/PerformanceBudget.js';
 import {bondProgress,BOND_PERKS,BOND_LEVELS} from '../systems/Progression.js';
-import {FLOCKS,REVEAL_RADIUS} from '../systems/MountainSurvey.js';
+import {FLOCKS,REVEAL_RADIUS,CAVE_TRIAL} from '../systems/MountainSurvey.js';
 import {headingToObjective,missionNextStep,shouldShowMountainHint} from '../systems/ObjectiveGuidance.js';
 import {SPECIES,SKILLS} from '../systems/Progression.js';
 import {CONTRACTS} from '../systems/VillageContracts.js';
@@ -37,6 +37,8 @@ export class UI {
     document.getElementById('train-advanced').addEventListener('click',()=>game.startTraining('advanced'));
     document.getElementById('train-coast').addEventListener('click',()=>game.startTraining('coast'));
     document.getElementById('train-frontier').addEventListener('click',()=>game.startTraining('frontier'));
+    this.trialButton=document.getElementById('cave-trial');
+    this.trialButton.addEventListener('click',()=>game.toggleCaveTrial());
     this.cupRows=[];
     const list=document.getElementById('cup-races');
     for(const [mode,def] of Object.entries(CUP)){
@@ -233,7 +235,33 @@ export class UI {
       this.mapMountain=game.inMountain;
       document.querySelector('.map-head span').textContent=game.inMountain?'MONTANHAS':'MAPA DAS ILHAS';
     }
-    if(game.inMountain){
+    const challenge=game.inMountain?game.mountain?.trial:null;
+    const trial=challenge?.active?challenge:null;
+    const unlocked=challenge&&['return','complete'].includes(game.expedition.phase);
+    this.trialButton.classList.toggle('hidden',!unlocked);
+    if(unlocked){
+      const best=game.survey.trialBest;
+      const label=trial?'J · CANCELAR PROVA':'J · TRÊS GRUTAS'+(best?' · '+medal(CAVE_TRIAL,best):' · +4 PT');
+      if(this.trialButton.textContent!==label)this.trialButton.textContent=label;
+    }
+    if(trial){
+      const key='trial'+trial.completed;
+      if(this.lastMountain!==key){
+        this.lastMountain=key;
+        this.questTitle.textContent=trial.leg.pass.name;
+        const best=game.survey.trialBest;
+        this.questDesc.textContent='Três Grutas · Ouro até 55 s, prata até 90 s e bronze até 150 s. '+
+          (best?'Recorde · '+raceTime(best):'A primeira vitória rende 4 pontos.');
+        this.questProgress.replaceChildren();
+        trial.legs.forEach(({pass},i)=>{
+          const dot=document.createElement('div');dot.className='quest-tick';
+          if(i<=trial.completed)dot.style.background=pass.ink;
+          this.questProgress.append(dot);
+        });
+      }
+      this.questIndex.textContent=(trial.completed+1)+'/3 · '+
+        (trial.running?(CAVE_TRIAL.seconds-trial.elapsed).toFixed(1).replace('.',',')+' s':'LARGADA');
+    }else if(game.inMountain){
       const exp=game.expedition,counts=game.survey.status;
       const total=exp.phase==='boss'?12:3,done=exp.phase==='boats'?exp.boatsSunk:exp.phase==='boss'?12-exp.bossHealth:3;
       const key=exp.phase+'|'+done+'|'+counts;
@@ -248,7 +276,8 @@ export class UI {
         const wings=game.survey.flocks.includes(false)?' Vigília das Asas · Siga cada seta colorida por 2 s.':'';
         const eggs=game.survey.nests.includes(false)?' Berçários da Bruma · Voe baixo nos círculos dourados.':'';
         const caves=game.survey.crossed.includes(false)?' Atravesse os túneis coloridos do radar.':'';
-        this.questDesc.textContent=objective+wings+eggs+caves;
+        this.questDesc.textContent=objective+wings+eggs+caves+
+          (unlocked&&game.survey.trialBest?' Três Grutas · Recorde de '+raceTime(game.survey.trialBest):'');
         this.questProgress.replaceChildren();
         for(let i=0;i<total;i++){const dot=document.createElement('div');dot.className='quest-tick'+(i<done?' done':'');this.questProgress.append(dot);}
       }
@@ -303,7 +332,7 @@ export class UI {
       ?game.frontier.objective(position,missions.stage>=3):null;
     const finalPortal=!game.inMountain&&missions.stage>=7&&game.expedition.phase!=='complete'
       ?MOUNTAIN_PORTAL:null;
-    const target=mountainTarget??game.training.waypoint??contractTarget??frontierTarget??finalPortal??missions.waypoint(dragon);
+    const target=trial?.waypoint(position)??mountainTarget??game.training.waypoint??contractTarget??frontierTarget??finalPortal??missions.waypoint(dragon);
     const bearing=headingToObjective(position,target,dragon.riding?dragon.yaw:hero.group.rotation.y);
     const enemyForGuide=!game.inMountain&&missions.stage===4?game.enemies.nearest(dragon.group.position):null;
     this.questGuide.textContent=missionNextStep({stage:missions.stage,progress:missions.progress,riding:dragon.riding,
@@ -314,6 +343,13 @@ export class UI {
       this.questGuide.textContent=game.survey.flocks.includes(false)?'Acompanhe cada seta colorida por 2 s, a até 34 m do líder.':
         game.survey.nests.includes(false)?'Procure círculos dourados sobre os pinhais a oeste, norte e sudeste.':
         game.survey.crossed.includes(false)?'Atravesse as galerias pelas linhas coloridas do radar.':'Exploração concluída · Volte pelo portal a oeste.';
+    }
+    if(trial){
+      const direction=trial.leg.dir>0?'leste':'oeste';
+      const delta=Math.round(trial.target.y-position.y);
+      const level=Math.abs(delta)<4?'Mantenha a altura':(delta>0?'Suba ':'Desça ')+Math.abs(delta)+' m';
+      this.questGuide.textContent=target===trial.leg.approach?level+' · Alinhe-se a '+trial.target.y+' m pelo lado '+(direction==='leste'?'oeste.':'leste.'):
+        level+' · '+(trial.inside?'Saia':'Entre')+' em direção ao '+direction+'.';
     }
     if(frontierTarget)this.questGuide.textContent=frontierTarget.kind==='relic'
       ?`FRONTEIRA · ${frontierTarget.label} · ${frontierTarget.remaining} pendente(s) · atravesse em voo.`
@@ -333,7 +369,7 @@ export class UI {
     const tip=document.getElementById('quest-hint');
     if(tip){
       const islandHint=game.inMountain
-        ?(game.bossAttackState.warned||game.bossCounterTime>0?null:game.survey.hint)
+        ?(trial||game.bossAttackState.warned||game.bossCounterTime>0?null:game.survey.hint)
         :rescuing?null:atPort&&!game.training.active&&!contractTarget
         ?'Véu Azul ao norte · Conchas ao sul. Siga o veleiro azul para o sul.'
         :game.islandActivities?.hint(position);
@@ -341,7 +377,7 @@ export class UI {
       if(!islandHint)tip.textContent=this.questGuide.textContent;
       tip.classList.toggle('island-tip',!!islandHint);
     }
-    const waypointType=game.inMountain?'EXPEDIÇÃO':game.training.active?'TREINO':contractTarget?'CONTRATO':frontierTarget?'FRONTEIRA':finalPortal?'PORTAL':'OBJETIVO';
+    const waypointType=trial?(trial.inside?'SAÍDA':target===trial.leg.approach?'ALINHAR':'ENTRADA'):game.inMountain?'EXPEDIÇÃO':game.training.active?'TREINO':contractTarget?'CONTRATO':frontierTarget?'FRONTEIRA':finalPortal?'PORTAL':'OBJETIVO';
     this.waypoint.textContent=bearing?`${bearing.symbol} ${waypointType} · ${bearing.distance} m · ${bearing.direction}`:
       missions.complete?'ARQUIPÉLAGO LIBERADO':missions.stage===6?'VOLTE À VILA · TECLA T':'ENCONTRE O PRÓXIMO OBJETIVO';
     const portal=document.getElementById('mountain-status');
@@ -451,7 +487,8 @@ export class UI {
       // Mark both mouths without replacing the current mission target.
       ctx.save();
       for(const [i,pass] of (mountain.passes??[]).entries()){
-        const done=mountain.wildlife?.survey.crossed[i];
+        const highlighted=mountain.trial?.active&&mountain.trial.leg.pass===pass;
+        const done=!highlighted&&mountain.wildlife?.survey.crossed[i];
         ctx.strokeStyle=done?'#9ab9b3':pass.ink;ctx.lineWidth=done?1:2;
         ctx.globalAlpha=done?.55:1;
         ctx.beginPath();ctx.moveTo(mx(pass.west),my(pass.z));ctx.lineTo(mx(pass.east),my(pass.z));ctx.stroke();
