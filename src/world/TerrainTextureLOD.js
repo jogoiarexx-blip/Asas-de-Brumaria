@@ -31,3 +31,29 @@ export function prioritizeIslandLevels(observer,islands,quality,previous=new Map
     level:islandTextureLevel(observer,island,quality,previous.get(island.name))}))
     .sort((a,b)=>a.edge-b.edge);
 }
+
+// Target for active terrain maps, including the mip chain. Reserve one
+// 512px preview per biome for transitions. Decoding and GPU driver storage
+// are separate, and a previous level can remain bound during a swap.
+export const TERRAIN_MIB={economy:20,balanced:32,quality:72};
+export function budgetTerrainLevels(ranked,quality,registrations,kinds){
+  const limit=TERRAIN_MIB[quality]??TERRAIN_MIB.balanced;
+  // One 512 RGBA map with mipmaps costs 4/3 MiB. A desktop pair costs 32 units.
+  const active=new Set();
+  let units=kinds;
+  for(const item of ranked){
+    if(!item.level||item.level==='low')continue;
+    const kind=registrations.get(item.island.name)?.kind;
+    if(!kind)continue;
+    while(item.level!=='low'){
+      const key=kind+'/'+item.level;
+      if(active.has(key))break;
+      const cost=item.level==='desktop'?32:4;
+      if((units+cost)*4<=limit*3){
+        units+=cost;active.add(key);break;
+      }
+      item.level=item.level==='desktop'?'mobile':'low';
+    }
+  }
+  return {limit,planned:units*4/3};
+}

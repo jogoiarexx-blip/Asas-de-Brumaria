@@ -158,8 +158,8 @@ export class IslandImpostorLOD{
       const hasProxy=group.batches.every(b=>this.textureReady.has(b.kind));
       const nearMeshes=this.world.foliageByIsland.get(island.name)??[];
       const nearReady=nearMeshes.length>0;
-      const state=target!=='hidden'&&!nearReady&&hasProxy?'far':
-        (target==='far'||target==='hidden')&&!hasProxy&&nearReady?'mid':target;
+      const state=target==='hidden'?'hidden':!nearReady&&hasProxy?'far':
+        target==='far'&&!hasProxy&&nearReady?'mid':target;
       group.state=state;
       // Two short frames of overlap between WebP and real geometry soften
       // swaps without allocating new meshes or changing gameplay colliders.
@@ -172,8 +172,11 @@ export class IslandImpostorLOD{
         batch.mesh.material.opacity=group.blend;
         if(batch.mesh.visible&&(refresh||appeared))this.face(batch,yaw);
       }
-      const realOn=state==='full'||state==='mid'||!hasProxy&&state!=='hidden'||group.blend<1&&nearReady;
+      const realOn=state!=='hidden'&&(state!=='far'||!hasProxy||group.blend<1);
       for(const mesh of nearMeshes){
+        // Avoid shadow submissions outside the near foliage band. No camera
+        // direction test here: offscreen trees can shade the visible shore.
+        if(mesh.userData.foliageShadow)mesh.castShadow=realOn&&state==='full';
         if(!realOn){mesh.visible=false;continue;}
         if(mesh.userData.lodLayer==='fern'||mesh.userData.lodLayer==='upper-crown')
           mesh.visible=state==='full';

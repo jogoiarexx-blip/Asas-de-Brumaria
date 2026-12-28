@@ -61,6 +61,9 @@ export class World {
     this.natureWind.player.value=new THREE.Vector2(1e6,1e6);
     this.birdWingTime={value:0};this.birdUpdateClock=Infinity;
     this.pollenUpdateClock=Infinity;
+    this.refugeProps=new THREE.Group();
+    this.refugeProps.name='DETALHES_DO_REFUGIO';
+    scene.add(this.refugeProps);
     this.populate();
     this.detailStream=new IslandDetailStream(ISLANDS,{
       coast:island=>this._buildCoastForIsland(island),
@@ -358,9 +361,9 @@ export class World {
     for(const [x,z] of crateLocations) {
       const y=this.heightAt(x,z);
       const box=new THREE.Mesh(new THREE.BoxGeometry(1.35,1.3,1.35),timber);
-      box.position.set(x,y+.65,z);box.rotation.y=x*.1;box.castShadow=true;this.scene.add(box);
+      box.position.set(x,y+.65,z);box.rotation.y=x*.1;box.castShadow=true;this.refugeProps.add(box);
       const rim=new THREE.Mesh(new THREE.BoxGeometry(1.41,.15,1.41),gold);
-      rim.position.set(x,y+1.25,z);rim.rotation.y=x*.1;this.scene.add(rim);
+      rim.position.set(x,y+1.25,z);rim.rotation.y=x*.1;this.refugeProps.add(rim);
       this.addObstacle(x,y,z,1.04,1.35,'crate');
       Object.assign(this.obstacles.at(-1),{shape:'box',halfWidth:.705,halfDepth:.705,angle:box.rotation.y});
     }
@@ -368,9 +371,9 @@ export class World {
     for(const [x,z] of guides) {
       const y=this.heightAt(x,z);
       const post=new THREE.Mesh(new THREE.CylinderGeometry(.13,.18,3.4,6),timber);
-      post.position.set(x,y+1.7,z);post.castShadow=true;this.scene.add(post);
+      post.position.set(x,y+1.7,z);post.castShadow=true;this.refugeProps.add(post);
       const lamp=new THREE.Mesh(new THREE.OctahedronGeometry(.46),new THREE.MeshStandardMaterial({color:0xffce78,emissive:0xff9e42,emissiveIntensity:.9}));
-      lamp.position.set(x,y+3.43,z);this.scene.add(lamp);
+      lamp.position.set(x,y+3.43,z);this.refugeProps.add(lamp);
       (this.villageLamps??=[]).push(lamp);
       this.addObstacle(x,y,z,.33,3.55,'post');
     }
@@ -501,7 +504,7 @@ export class World {
       }
       batch.instanceMatrix.needsUpdate=true;
       if(batch.instanceColor)batch.instanceColor.needsUpdate=true;
-      batch.castShadow=shadows===true||shadows==='base';batch.userData.lodLayer=typeof shadows==='string'?shadows:'base';batch.computeBoundingSphere();
+      batch.castShadow=shadows===true||shadows==='base';batch.userData.foliageShadow=batch.castShadow;batch.userData.lodLayer=typeof shadows==='string'?shadows:'base';batch.computeBoundingSphere();
       this.scene.add(batch);this.foliageMeshes.push(batch);
       this.foliageByIsland.get(islandName).push(batch);
     };
@@ -642,7 +645,7 @@ export class World {
     cabin(-12,-14,1);cabin(-22,9,.8,0x984533);cabin(21,-23,1.13,0x226864);cabin(-32,-17,.76,0x805637);
     batchRigidMeshes(this.cabinDetail);this.cabinDetail.name='DETALHES_DAS_CASAS';this.scene.add(this.cabinDetail);
     const platform=new THREE.Mesh(new THREE.CylinderGeometry(7.2,7.2,.75,24),new THREE.MeshLambertMaterial({color:0x9d7c5c}));
-    platform.position.set(8,this.heightAt(8,7)+.17,7);platform.receiveShadow=true;this.scene.add(platform);
+    platform.position.set(8,this.heightAt(8,7)+.17,7);platform.receiveShadow=true;this.refugeProps.add(platform);
     this.surfaces.push({x:8,z:7,radius:7.2,top:platform.position.y+.375});
     const fire=new THREE.Group();fire.position.set(-3,this.heightAt(-3,0),0);
     const ring=new THREE.InstancedMesh(new THREE.DodecahedronGeometry(.65,0),
@@ -651,13 +654,13 @@ export class World {
       const a=i*Math.PI/4;
       ring.setMatrixAt(i,new THREE.Matrix4().makeTranslation(Math.cos(a)*2.1,.3,Math.sin(a)*2.1));
     }
-    fire.add(ring);
+    fire.add(ring);this.fireRing=ring;
     const flame=new THREE.Mesh(new THREE.ConeGeometry(.9,2.3,6),new THREE.MeshBasicMaterial({color:0xff9939}));flame.position.y=1.2;fire.add(flame);
     const light=new THREE.PointLight(0xffad60,25,23,2);light.position.y=3;fire.add(light);this.fireLight=light;this.fire=flame;this.scene.add(fire);
     this.addObstacle(-3,fire.position.y,0,2.2,2.8,'fire');
     const banner=new THREE.Group();banner.position.set(13,this.heightAt(13,-9),-9);
     const pole=new THREE.Mesh(new THREE.CylinderGeometry(.13,.18,9,6),brown);pole.position.y=4.5;banner.add(pole);
-    const flag=new THREE.Mesh(new THREE.PlaneGeometry(4,2),new THREE.MeshLambertMaterial({color:0xf0ca79,side:THREE.DoubleSide}));flag.position.set(2,7.4,0);banner.add(flag);this.scene.add(banner);
+    const flag=new THREE.Mesh(new THREE.PlaneGeometry(4,2),new THREE.MeshLambertMaterial({color:0xf0ca79,side:THREE.DoubleSide}));flag.position.set(2,7.4,0);banner.add(flag);this.refugeProps.add(banner);
   }
   /** Geometrias e materiais das casas, criados uma única vez. */
   makeCabinKit(){
@@ -743,7 +746,7 @@ export class World {
       batchRigidMeshes(boat);(this.pierBoats??=[]).push(boat);
     }
     batchRigidMeshes(group,{preserve:[lamp]});
-    this.scene.add(group);this.pier=group;
+    this.refugeProps.add(group);this.pier=group;
     // A lanterna do píer acende junto com as da vila.
     lamp.updateWorldMatrix(true,false);
     (this.villageLamps??=[]).push(lamp);this.pierLamp=lamp;
@@ -826,6 +829,12 @@ export class World {
     // Retain shared scenery, but suspend island builds and texture prefetch in the mountains.
     const streamIslands=this.visualStreamingEnabled&&!this.mountainRegion;
     if(streamIslands)this.detailStream.step(1);
+    // Never hide the torch light itself: keep the shader light count stable.
+    const near=!this.mountainRegion&&Math.hypot(observer.x,observer.z)<(this.refugeProps.visible?440:410);
+    this.refugeProps.visible=near;
+    this.lanternGlow.visible=near;
+    this.fire.visible=near;
+    this.fireRing.visible=near;
     // Fade newly streamed coast geometry on its own material: no extra draw calls,
     // and no opacity changes to shared foliage or gameplay colliders.
     for(const [id,value] of this.coastFade){

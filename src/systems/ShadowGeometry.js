@@ -1,9 +1,10 @@
+import {compactSkin,installCameraDetail} from './SkinDetail.js';
 // Keep a small second index range in the same GPU buffer. Each representative
 // is an original vertex, so the shadow follows the rig without a second skeleton.
 // A weak cache also covers the hero's shared standing and mounted geometry.
 const ranges=new WeakMap(),installed=new WeakSet();
 
-function makeRange(geo){
+function makeRange(geo,kind){
   const index=geo.index,position=geo.attributes.position;
   if(!index||!index.array||!position||index.count<24000||index.count%3||geo.groups.length||
      geo.drawRange.start!==0||geo.drawRange.count!==Infinity)return null;
@@ -33,21 +34,24 @@ function makeRange(geo){
     short[count++]=a;short[count++]=b;short[count++]=c;
   }
   if(!count)return null;
-  const packed=new original.constructor(original.length+count);
+  const detail=kind?compactSkin(geo,extent,kind==='hero'?124:110):null;
+  const packed=new original.constructor(original.length+count+(detail?.length??0));
   packed.set(original);packed.set(short.subarray(0,count),original.length);
+  if(detail)packed.set(detail,original.length+count);
   geo.setIndex(new index.constructor(packed,1));
   geo.setDrawRange(0,original.length);
-  return {start:original.length,count};
+  return {start:original.length,count,detail:detail&&{full:original.length,start:original.length+count,count:detail.length}};
 }
 
-export function installShadowGeometry(mesh){
+export function installShadowGeometry(mesh,kind=null){
   if(!mesh.isSkinnedMesh||installed.has(mesh)||Array.isArray(mesh.material)||
      mesh.material.alphaTest>0||mesh.customDepthMaterial)return;
   const geometry=mesh.geometry;
-  if(!ranges.has(geometry))ranges.set(geometry,makeRange(geometry));
+  if(!ranges.has(geometry))ranges.set(geometry,makeRange(geometry,kind));
   const range=ranges.get(geometry);
   if(!range)return;
   installed.add(mesh);
+  if(range.detail)installCameraDetail(mesh,range.detail,kind);
   const before=mesh.onBeforeShadow,after=mesh.onAfterShadow;
   mesh.onBeforeShadow=function(renderer,object,camera,lightCamera,geo,material,group){
     before.call(this,renderer,object,camera,lightCamera,geo,material,group);

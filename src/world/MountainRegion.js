@@ -72,7 +72,7 @@ export class MountainRegion {
     const landscape=new THREE.Mesh(geo,new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide}));
     landscape.name='MACIÇO_DA_SOMBRA';
     this.world.finishRock?.(landscape.material,true);
-    landscape.receiveShadow=true;this.root.add(landscape);
+    landscape.receiveShadow=true;this.root.add(landscape);this.landscape=landscape;
     // The continuous ocean now reaches beyond the eastern fleet.
     // Few angular cliffs, not hundreds of imported textures/meshes.
     const stone=new THREE.MeshLambertMaterial({color:0x59626c,flatShading:true});

@@ -1,3 +1,4 @@
+import {TerrainOcclusion} from './TerrainOcclusion.js';
 import {MountainRoutes} from '../systems/MountainRoutes.js';
 import * as THREE from 'three';
 import {FLOCKS,NESTS,flightPose,REVEAL_RADIUS} from '../systems/MountainSurvey.js';
@@ -46,14 +47,31 @@ function forest(region,material){
   const mesh=new THREE.InstancedMesh(geometry,material,trees.length);
   mesh.name='Pinhal da Sombra';mesh.receiveShadow=true;
   const transform=new THREE.Object3D(),color=new THREE.Color(),light=new THREE.Color(0xffedac);
+  // Contiguous spans let us pack visible sectors into ONE instance draw.
+  const key=t=>Math.floor(t.x/36)*100+Math.floor(t.z/36);
+  trees.sort((a,b)=>key(a)-key(b));
+  const sectors=[],box=new THREE.Box3();
+  geometry.computeBoundingBox();
   trees.forEach(({x,y,z,size,angle,tint},i)=>{
     transform.position.set(x,y,z);transform.rotation.y=angle;transform.scale.setScalar(size);
     transform.updateMatrix();mesh.setMatrixAt(i,transform.matrix);
     mesh.setColorAt(i,color.setHex(0x9bbee0).lerp(light,tint*(1-y*.01)));
+    const id=key(trees[i]);
+    if(sectors.at(-1)?.id!==id)sectors.push({id,first:i,end:i,box:new THREE.Box3(),visible:true});
+    const sector=sectors.at(-1);
+    sector.end=i+1;
+    sector.box.union(box.copy(geometry.boundingBox).applyMatrix4(transform.matrix));
     region.obstacles.push({type:'tree',x,z,radius:.82*size,bottom:y,top:y+4.85*size});
   });
   region.root.add(mesh);
-  return mesh;
+  mesh.computeBoundingSphere();
+  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  mesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
+  for(const sector of sectors){
+    sector.matrices=mesh.instanceMatrix.array.slice(sector.first*16,sector.end*16);
+    sector.colors=mesh.instanceColor.array.slice(sector.first*3,sector.end*3);
+  }
+  return {mesh,sectors,total:trees.length};
 }
 function dragonBody(){
   return model((tri,band)=>{
@@ -114,7 +132,19 @@ export class MountainWildlife {
     this.survey=survey;
     this.routes=new MountainRoutes();
     const material=new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide,flatShading:true});
-    this.trees=forest(region,material);
+    this.forest=forest(region,material);
+    this.trees=this.forest.mesh;
+    this.ridge=new TerrainOcclusion(region.landscape.geometry,1042,3,176);
+    this.frustum=new THREE.Frustum();
+    this.view=new THREE.Matrix4();
+    this.region=region;
+    this.occluded=0;
+    // Keep combat visibility and hitboxes independent from camera visibility.
+    this.ships=region.boats.map(boat=>{
+      const parent=new THREE.Group();
+      region.root.add(parent);parent.add(boat);
+      return {parent,box:new THREE.Box3().setFromObject(boat).expandByScalar(3)};
+    });
     const nest=nursery(),halo=new THREE.TorusGeometry(3.9,.105,5,28);
     const gold=new THREE.MeshBasicMaterial({color:0xffd78a});
     this.nests=NESTS.map(({x,z,name})=>{
@@ -122,7 +152,7 @@ export class MountainWildlife {
       base.position.set(x,y,z);base.name='Ninho do '+name;
       const signal=new THREE.Mesh(halo,gold);
       signal.rotation.x=Math.PI/2;base.add(signal);region.root.add(base);
-      return {x,z,y,signal};
+      return {x,z,y,signal,base,box:new THREE.Box3().setFromObject(base).expandByScalar(1)};
     });
     const body=dragonBody(),membrane=wing();
     // Positive instance scales on both sides. Mirror the left membrane once.
@@ -152,6 +182,46 @@ export class MountainWildlife {
       });
     });
     this.update(0,null);
+  }
+  updateVisibility(camera){
+    camera.updateMatrixWorld();
+    this.frustum.setFromProjectionMatrix(this.view.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+    const eye=camera.position;
+    this.occluded=0;
+    for(let i=0;i<this.ships.length;i++){
+      const {parent,box}=this.ships[i];
+      const hiding=this.region.boats[i].visible&&this.region.boatDebrisAges[i]===null&&
+        this.frustum.intersectsBox(box)&&this.ridge.hides(eye,box);
+      parent.visible=!hiding;
+      if(hiding)this.occluded++;
+    }
+    for(const nest of this.nests){
+      const hiding=this.frustum.intersectsBox(nest.box)&&this.ridge.hides(eye,nest.box);
+      nest.base.visible=!hiding;
+      if(hiding)this.occluded++;
+    }
+    const {mesh,sectors}=this.forest;
+    let changed=false;
+    for(const sector of sectors){
+      const inside=this.frustum.intersectsBox(sector.box);
+      const hiding=inside&&this.ridge.hides(eye,sector.box);
+      if(hiding)this.occluded++;
+      const show=inside&&!hiding;
+      if(show!==sector.visible){sector.visible=show;changed=true;}
+    }
+    if(!changed)return;
+    let count=0;
+    for(const sector of sectors){
+      if(!sector.visible)continue;
+      mesh.instanceMatrix.array.set(sector.matrices,count*16);
+      mesh.instanceColor.array.set(sector.colors,count*3);
+      count+=sector.end-sector.first;
+    }
+    mesh.count=count;mesh.visible=count>0;
+    if(count){
+      mesh.instanceMatrix.needsUpdate=true;
+      mesh.instanceColor.needsUpdate=true;
+    }
   }
   update(time,position){
     this.groups.forEach((group,i)=>{
