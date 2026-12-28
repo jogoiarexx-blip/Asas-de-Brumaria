@@ -2,7 +2,7 @@ import {RESCUE_HOVER_SECONDS} from '../systems/RescueRules.js';
 import {CUP,cupLock,medal,raceTime} from '../systems/TrainingConfig.js';
 import {THERMALS} from '../entities/FlightFlow.js';
 import { ISLANDS, QUEST_DEFS } from '../world/config.js';
-import {MOUNTAIN_PORTAL} from '../systems/ExpeditionRules.js';
+import {MOUNTAIN_PORTAL,MOUNTAIN_EXIT} from '../systems/ExpeditionRules.js';
 import {shouldThrottleHUD} from '../systems/PerformanceBudget.js';
 import {bondProgress,BOND_PERKS,BOND_LEVELS} from '../systems/Progression.js';
 import {FLOCKS,REVEAL_RADIUS,CAVE_TRIAL} from '../systems/MountainSurvey.js';
@@ -11,6 +11,9 @@ import {SPECIES,SKILLS} from '../systems/Progression.js';
 import {CONTRACTS} from '../systems/VillageContracts.js';
 import {LANDMARKS} from '../systems/Discovery.js';
 import {WILD_DRAGON_DEFS} from '../systems/WildBonds.js';
+const portalRoute={label:'Montanhas',point:MOUNTAIN_PORTAL,ink:'#84f5ea',
+  hint:'Voe até a Ilha das Cinzas. Cruze o aro azul a '+MOUNTAIN_PORTAL.y+' m de altura.'};
+
 export class UI {
   constructor(){
     this.mode=document.getElementById('mode-pill');this.fps=document.getElementById('fps-pill');
@@ -37,6 +40,9 @@ export class UI {
     document.getElementById('train-advanced').addEventListener('click',()=>game.startTraining('advanced'));
     document.getElementById('train-coast').addEventListener('click',()=>game.startTraining('coast'));
     document.getElementById('train-frontier').addEventListener('click',()=>game.startTraining('frontier'));
+    this.marker=document.getElementById('flight-marker');
+    this.routeButton=document.getElementById('route-next');
+    this.routeButton.addEventListener('click',()=>game.cycleMountainRoute());
     this.trialButton=document.getElementById('cave-trial');
     this.trialButton.addEventListener('click',()=>game.toggleCaveTrial());
     this.cupRows=[];
@@ -323,12 +329,20 @@ export class UI {
     const marker=contractKey&&state.status==='active'?game.villagers.markers.find(m=>m.id===contractKey&&!state.collected[m.index]):null;
     const npcReturn=contractKey&&state.status==='ready'?game.villagers.npcs.find(n=>n.spec.id===contract.npc):null;
     const contractTarget=marker?.group.position??npcReturn?.root.position??null;
-    const mountainTarget=game.inMountain&&game.mountain?(game.expedition.phase==='boats'?
-      game.mountain.boats.find((boat,i)=>game.expedition.boatHealth[i]>0)?.position:
-      game.expedition.phase==='boss'?game.mountain.boss.position:{x:753,y:50,z:35}):null;
+    const region=game.inMountain?game.mountain:null;
+    const seekingPortal=game.canGuideToPortal&&game.routeToPortal;
+    const route=seekingPortal?portalRoute:region&&!trial?region.wildlife.routes.resolve(region,position):null;
+    const mountainTarget=route?.point;
+    this.routeButton.classList.toggle('hidden',!route&&!game.canGuideToPortal);
+    const routeAction=region?'ROTA':seekingPortal?'MISSÃO':'PORTAL';
+    if(this.routeAction!==routeAction){
+      this.routeAction=routeAction;
+      this.routeButton.firstElementChild.textContent='↻ L · '+routeAction;
+      this.routeButton.setAttribute('aria-label',region?'Próxima rota nas montanhas':seekingPortal?'Voltar ao objetivo':'Guiar até o portal das montanhas');
+    }
     // Optional local targets only take navigation priority while flying
     // near that frontier island, never during story expeditions or training.
-    const frontierTarget=!game.inMountain&&!game.training.active&&!contractTarget
+    const frontierTarget=!game.inMountain&&!game.training.active&&!contractTarget&&!seekingPortal
       ?game.frontier.objective(position,missions.stage>=3):null;
     const finalPortal=!game.inMountain&&missions.stage>=7&&game.expedition.phase!=='complete'
       ?MOUNTAIN_PORTAL:null;
@@ -339,11 +353,7 @@ export class UI {
       carriedIndex:missions.carriedIndex,rescueHold:missions.rescueHold,
       nearestEnemyHealth:enemyForGuide?.health,inMountain:game.inMountain,expeditionPhase:game.expedition.phase,
       bossHealth:game.expedition.bossHealth,activeContract:contractTarget,activeContractType:contractKey,training:game.training.active});
-    if(game.inMountain&&game.expedition.phase==='complete'){
-      this.questGuide.textContent=game.survey.flocks.includes(false)?'Acompanhe cada seta colorida por 2 s, a até 34 m do líder.':
-        game.survey.nests.includes(false)?'Procure círculos dourados sobre os pinhais a oeste, norte e sudeste.':
-        game.survey.crossed.includes(false)?'Atravesse as galerias pelas linhas coloridas do radar.':'Exploração concluída · Volte pelo portal a oeste.';
-    }
+    if(route?.hint&&!game.bossAttackState.warned&&!game.bossCounterTime)this.questGuide.textContent=route.hint;
     if(trial){
       const direction=trial.leg.dir>0?'leste':'oeste';
       const delta=Math.round(trial.target.y-position.y);
@@ -354,7 +364,7 @@ export class UI {
     if(frontierTarget)this.questGuide.textContent=frontierTarget.kind==='relic'
       ?`FRONTEIRA · ${frontierTarget.label} · ${frontierTarget.remaining} pendente(s) · atravesse em voo.`
       :`FRONTEIRA · ${frontierTarget.label} · pressione F para lançar fogo e use Q para esquivar.`;
-    const rescuing=!game.inMountain&&missions.stage===5&&!game.training.active&&!contractTarget&&!frontierTarget;
+    const rescuing=!seekingPortal&&!game.inMountain&&missions.stage===5&&!game.training.active&&!contractTarget&&!frontierTarget;
     if(rescuing&&dragon.riding){
       const baby=missions.carriedIndex>=0?missions.hatchlings[missions.carriedIndex]:
         missions.hatchlings.find(b=>b.position===target);
@@ -370,16 +380,27 @@ export class UI {
     if(tip){
       const islandHint=game.inMountain
         ?(trial||game.bossAttackState.warned||game.bossCounterTime>0?null:game.survey.hint)
-        :rescuing?null:atPort&&!game.training.active&&!contractTarget
+        :rescuing||seekingPortal?null:atPort&&!game.training.active&&!contractTarget
         ?'Véu Azul ao norte · Conchas ao sul. Siga o veleiro azul para o sul.'
         :game.islandActivities?.hint(position);
       tip.textContent=islandHint??'';
       if(!islandHint)tip.textContent=this.questGuide.textContent;
       tip.classList.toggle('island-tip',!!islandHint);
     }
-    const waypointType=trial?(trial.inside?'SAÍDA':target===trial.leg.approach?'ALINHAR':'ENTRADA'):game.inMountain?'EXPEDIÇÃO':game.training.active?'TREINO':contractTarget?'CONTRATO':frontierTarget?'FRONTEIRA':finalPortal?'PORTAL':'OBJETIVO';
+    const waypointType=trial?(trial.inside?'SAÍDA':target===trial.leg.approach?'ALINHAR':'ENTRADA'):route?route.label:game.training.active?'TREINO':contractTarget?'CONTRATO':frontierTarget?'FRONTEIRA':finalPortal?'PORTAL':'OBJETIVO';
     this.waypoint.textContent=bearing?`${bearing.symbol} ${waypointType} · ${bearing.distance} m · ${bearing.direction}`:
       missions.complete?'ARQUIPÉLAGO LIBERADO':missions.stage===6?'VOLTE À VILA · TECLA T':'ENCONTRE O PRÓXIMO OBJETIVO';
+    if((region||seekingPortal)&&target){
+      const delta=Math.round(target.y-position.y);
+      const climb=Math.abs(delta)<=3?'NO NÍVEL':(delta>0?'↑ ':'↓ ')+Math.abs(delta)+' m';
+      const color=trial?(trial.inside?'#ffda79':trial.leg.pass.ink):route.ink;
+      this.waypoint.textContent=waypointType+'\n'+bearing.symbol+' '+bearing.distance+' m'+(route?.combat?'':' · '+climb);
+      this.waypoint.style.color=color;
+      this.marker.style.setProperty('--route-ink',color);
+      this.marker.firstElementChild.textContent=bearing.distance+' m';
+      this.markerTarget=target;
+      this.markerHeight=route?.combat?12:0;
+    }else if(this.markerTarget)this.clearFlightMarker();
     const portal=document.getElementById('mountain-status');
     portal.classList.toggle('hidden',!game.inMountain && !shouldShowMountainHint(position,missions.stage,false,game.expedition.phase==='complete'));
 
@@ -447,6 +468,41 @@ export class UI {
     }
     this.drawMap(position,boat||room?null:target,boat?boat.pose.yaw+Math.PI:dragon.yaw,missions,game.enemies,game.villagers,game.contracts,game.discovery,game.wildDragons,game.mountain,game.expedition,game.frontier,world.harbor);
   }
+  clearFlightMarker(){
+    this.markerTarget=null;
+    this.marker.classList.add('hidden');
+    this.waypoint.style.color='';
+  }
+  // The HUD chooses targets at its normal budget. Only the projection follows
+  // the camera each frame, without any DOM measurements or WebGL geometry.
+  positionFlightMarker(game){
+    const target=this.markerTarget;
+    if(!target)return;
+    const {camera,dragon}=game;
+    const point=this.markerPoint??=camera.position.clone();
+    point.copy(target);
+    const hide=point.distanceToSquared(dragon.group.position)<18*18;
+    this.marker.classList.toggle('hidden',hide);
+    if(hide)return;
+    point.y+=this.markerHeight;
+    point.applyMatrix4(camera.matrixWorldInverse);
+    const behind=point.z>=-.01;
+    if(!behind)point.applyMatrix4(camera.projectionMatrix);
+    let x=behind?Math.sign(point.x)*.9:point.x;
+    let y=behind?.7:-point.y;
+    const width=innerWidth,height=innerHeight;
+    // Reserve space for the mission panel, minimap and touch controls.
+    const compact=width<=850;
+    const margin=x<0?(compact?290:306):(compact?158:202);
+    const side=width<530?.72:Math.max(.27,1-2*margin/width);
+    const limit=Math.max(1,Math.abs(x)/side,Math.abs(y)/(width<530?.20:.42));
+    const offscreen=limit>1;
+    this.marker.classList.toggle('edge',offscreen);
+    if(offscreen)this.marker.style.setProperty('--heading',Math.atan2(y,x)+'rad');
+    const left=Math.round(width*(1+x/limit)/2);
+    const top=Math.round(height*(1+y/limit)/2);
+    this.marker.style.transform='translate3d('+left+'px,'+top+'px,0)';
+  }
   drawMap(position,target,yaw,missions,enemies,villagers,contracts,discovery,wildDragons,mountain=null,expedition=null,frontier=null,harbor=null){
     const ctx=this.ctx,W=this.mini.width,H=this.mini.height;
     // Keep the distant objective inside the radar when island separation grows.
@@ -484,6 +540,10 @@ export class UI {
       ctx.restore();
     }
     if(position.x>650&&mountain){
+      if(!mountain.trial?.active){
+        ctx.strokeStyle='#84f5ea';ctx.lineWidth=2;
+        ctx.beginPath();ctx.arc(mx(MOUNTAIN_EXIT.x),my(MOUNTAIN_EXIT.z),5,0,Math.PI*2);ctx.stroke();
+      }
       // Mark both mouths without replacing the current mission target.
       ctx.save();
       for(const [i,pass] of (mountain.passes??[]).entries()){
@@ -553,6 +613,11 @@ export class UI {
         ctx.strokeStyle='#ff748b';ctx.lineWidth=2;
         ctx.beginPath();ctx.arc(x,y,5,0,Math.PI*2);ctx.stroke();
       }
+    }
+    if(target&&(mountain||target===MOUNTAIN_PORTAL)){
+      ctx.save();ctx.strokeStyle=this.waypoint.style.color||'#ffe3a0';
+      ctx.setLineDash([4,4]);ctx.lineWidth=1.5;
+      ctx.beginPath();ctx.moveTo(W/2,H/2);ctx.lineTo(mx(target.x),my(target.z));ctx.stroke();ctx.restore();
     }
     if(target){const tx=mx(target.x),ty=my(target.z);ctx.save();ctx.shadowColor='#ffdb8d';ctx.shadowBlur=14;ctx.fillStyle='#ffe3a0';ctx.beginPath();ctx.arc(tx,ty,5,0,Math.PI*2);ctx.fill();ctx.restore();}
     ctx.save();ctx.translate(W/2,H/2);ctx.rotate(-yaw);ctx.fillStyle='#f3fff8';ctx.strokeStyle='#133944';ctx.lineWidth=1.8;

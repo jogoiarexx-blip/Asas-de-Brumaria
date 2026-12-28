@@ -90,7 +90,7 @@ export class Game {
     this.saveSystem=new SaveSystem();this.savedData=this.saveSystem.read();
     this.survey=new MountainSurvey(this.savedData?.survey);
     this.expedition=new ExpeditionProgress(this.savedData?.expedition);
-    this.mountain=null;this.inMountain=false;
+    this.mountain=null;this.inMountain=false;this.routeToPortal=false;
     this.mapTransition=null;this.mapLoading=new MapLoading();
     this.bossAttackState={elapsed:0,warned:false};this.bossAttackCount=0;this.bossWarnedPattern=null;this.bossCounterTime=0;this._bossVolleyVector=new THREE.Vector3();this._bossShotDirection=new THREE.Vector3();this._bossPredicted=new THREE.Vector3();this._groundContactPosition=new THREE.Vector3();this.gateWarned=false;this.gateMustLeave=false;this.mountainRetry=0;
     this.portal=this.makeMountainPortal();
@@ -503,6 +503,17 @@ export class Game {
     if(this.stablePreview)void this.speciesModels.preview(this.stablePreview.dragon,id);
     this.saveGame();this.audio.play('mount');this.ui.toast(`${SPECIES[id].name} é agora seu companheiro!`,4);this.ui.renderStable(this);
   }
+  get canGuideToPortal(){
+    return !this.inMountain&&this.dragon.riding&&this.missions.stage>=3&&!this.training.active&&!this.coast.anchor;
+  }
+  cycleMountainRoute(){
+    if(this.mapTransition||this.paused||this.benchmark.active||!this.ui.stable.classList.contains('hidden'))return;
+    if(this.canGuideToPortal)this.routeToPortal=!this.routeToPortal;
+    else if(this.inMountain&&!this.mountain.trial.active)
+      this.mountain.wildlife.routes.resolve(this.mountain,this.dragon.group.position,true);
+    else return;
+    this.ui.uiClock=1;
+  }
   toggleCaveTrial(){
     const trial=this.mountain?.trial;
     if(!this.inMountain||!trial||this.mapTransition||this.paused||this.benchmark.active||
@@ -634,7 +645,7 @@ export class Game {
   }
   makeMountainPortal(){
     const root=new THREE.Group();root.name='PORTAL_MONTANHAS_COSTA_LESTE';root.position.set(MOUNTAIN_PORTAL.x,MOUNTAIN_PORTAL.y,MOUNTAIN_PORTAL.z);
-    const ring=new THREE.Mesh(new THREE.TorusGeometry(12,.7,8,40),new THREE.MeshBasicMaterial({color:0x8deef0}));
+    const ring=new THREE.Mesh(new THREE.TorusGeometry(MOUNTAIN_PORTAL.enterRadius,.7,8,40),new THREE.MeshBasicMaterial({color:0x8deef0}));
     ring.rotation.y=Math.PI/2;root.add(ring);
     const signal=new THREE.Mesh(new THREE.ConeGeometry(4,16,6),new THREE.MeshBasicMaterial({color:0xbacbff,transparent:true,opacity:.5,depthWrite:false}));signal.position.y=14;root.add(signal);
     this.scene.add(root);return root;
@@ -685,6 +696,7 @@ export class Game {
     if(this.mapTransition)return this.mapTransition;
     const entering=destination==='mountains',loading=this.mapLoading;
     this.input.down.clear();this.input.clearActions();
+    this.routeToPortal=false;this.ui.clearFlightMarker();
     this.mapTransition=(async()=>{
       await loading.open(entering);
       this.clearProjectiles();
@@ -705,7 +717,7 @@ export class Game {
       this.updateCamera(2);
       this.renderWorld(.35);
       if(entering){
-        this.ui.toast(this.expedition.phase==='boats'?'Montanhas da Sombra · Destrua os barcos ou siga os bandos sobre a mata.':
+        this.ui.toast(this.expedition.phase==='boats'?'L ou toque no radar para trocar a rota.':
           this.expedition.phase==='boss'?'Montanhas da Sombra · O dragão colossal ainda vigia os picos.':
           'Montanhas da Sombra · Explore os pinhais e as galerias.',6);
       }else if(destination==='portal'){
@@ -735,6 +747,8 @@ export class Game {
   updateExpedition(dt){
     if(!this.started||this.mapTransition)return this.mapTransition;
     const pos=this.dragon.group.position,riding=this.dragon.riding;
+    // Keep the minimap, save and terrain on the same side of the map seam.
+    if(riding)pos.x=this.inMountain?Math.max(668,pos.x):Math.min(649,pos.x);
     if(!this.inMountain){
       if(!shouldEnterMountain(pos,true))this.gateMustLeave=false;
       if(this.missions.stage<3&&isNearMountainPortal(pos,riding)){
@@ -744,7 +758,7 @@ export class Game {
       if(!this.gateMustLeave&&shouldHoldMountainGate(pos,riding,this.missions.stage>=3,!!this.mountain)){
         return this.switchMap('mountains');
       }
-    }else if(shouldExitMountain(pos,riding)){
+    }else if(!this.mountain.trial.active&&shouldExitMountain(pos,riding)){
       return this.switchMap('portal');
     }
     if(this.mountain){
@@ -1415,9 +1429,11 @@ export class Game {
         else{this.coast.visit(dt);return;}
       }
       if(this.input.consume('j'))this.toggleCaveTrial();
+      if(!this.canGuideToPortal)this.routeToPortal=false;
+      if(this.input.consume('l'))this.cycleMountainRoute();
       this.elapsed+=dt;
       this.world.update(dt,this.elapsed);
-      this.landmarks.update(this.elapsed,this.discovery);
+      if(!this.inMountain)this.landmarks.update(this.elapsed,this.discovery);
       const focus=this.dragon.riding?this.dragon.group.position:this.hero.group.position;
       this.dayNight.update(dt,focus);
       if(this.contracts.syncDay(this.dayNight.state.day)){
@@ -1480,20 +1496,23 @@ export class Game {
       }
       if(this.coast.boat)this.coast.sail(dt);
       else this.hero.update(dt,this.input,this.elapsed);
-      this.coast.discover();
-      this.missions.update(dt,this.elapsed,this.dragon,text=>this.ui.toast(text));
-      if(!this.coast.boat){this.updateContracts();this.updateDiscoveries();}
-      const frontierEvents=this.frontier.update(dt,this.elapsed,this.dragon,
-        (origin,direction)=>this.spawnProjectile(origin,direction,'enemy'),this.missions.stage>=3);
-      for(const event of frontierEvents)this.handleFrontierEvent(event);
-      this.villagers.update(dt,this.elapsed,
-        this.dragon.riding?null:this.hero.group.position,this.ui.dialogueOpen);
-      this.wildDragons.update(dt,this.elapsed,this.hero.group.position,this.dragon.riding,this.hero.moveSpeed);
+      // These actors, encounters and collectibles all live on the first map.
+      if(!this.inMountain){
+        this.coast.discover();
+        this.missions.update(dt,this.elapsed,this.dragon,text=>this.ui.toast(text));
+        if(!this.coast.boat){this.updateContracts();this.updateDiscoveries();}
+        const frontierEvents=this.frontier.update(dt,this.elapsed,this.dragon,
+          (origin,direction)=>this.spawnProjectile(origin,direction,'enemy'),this.missions.stage>=3);
+        for(const event of frontierEvents)this.handleFrontierEvent(event);
+        this.villagers.update(dt,this.elapsed,
+          this.dragon.riding?null:this.hero.group.position,this.ui.dialogueOpen);
+        this.wildDragons.update(dt,this.elapsed,this.hero.group.position,this.dragon.riding,this.hero.moveSpeed);
+      }
       const trainMsg=this.training.update(dt,this.elapsed,this.dragon);
       if(trainMsg)this.ui.toast(trainMsg,4);
       this.autoSaveTime+=dt;
       if(this.autoSaveTime>15){this.autoSaveTime=0;this.saveGame();}
-      this.enemies.update(dt,this.elapsed,this.dragon,(origin,direction)=>this.spawnProjectile(origin,direction,'enemy'));
+      if(!this.inMountain)this.enemies.update(dt,this.elapsed,this.dragon,(origin,direction)=>this.spawnProjectile(origin,direction,'enemy'));
       this.updateProjectiles(dt);
       this.updateExpedition(dt);
       if(this.mapTransition)return;
@@ -1531,5 +1550,6 @@ export class Game {
     this.skyDome.update(this.camera,{sun:this.world.sunOrb,moon:this.dayNight.moon,night,time:this.elapsed});
     this.world.prepareShadows(realDt,this.graphics.shadowsActive);
     this.renderer.render(this.scene,this.camera);
+    this.ui.positionFlightMarker(this);
   }
 }

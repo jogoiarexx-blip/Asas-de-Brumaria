@@ -1,3 +1,10 @@
+## Rotas de voo nas montanhas
+
+- Depois de liberar o fogo, monte no dragão e pressione L ou toque no radar para localizar o portal. Repita para voltar ao objetivo atual.
+- Nas Montanhas da Sombra, use o mesmo comando para alternar entre o combate, os bandos, as áreas de busca dos ninhos, as grutas e a volta. Os ovos só aparecem no radar de perto. Durante o Desafio das Três Grutas, a orientação segue a prova até o fim ou até você cancelar com J.
+- Cruze o aro azul a oeste, a 55 m de altura, para voltar às ilhas. O marcador e a passagem agora coincidem. Voar perto da fronteira já não interrompe a exploração.
+- O novo marcador usa a interface 2D e o módulo de rotas das montanhas carrega na travessia. A simulação dos moradores, dragões selvagens e inimigos das ilhas fica pausada enquanto você visita o segundo mapa.
+
 ## Desafio das Três Grutas
 
 - Depois de vencer o dragão colossal, decole e pressione J ou toque em Três Grutas no painel de objetivos. Use o mesmo comando para cancelar. A prova também fica disponível em visitas futuras.

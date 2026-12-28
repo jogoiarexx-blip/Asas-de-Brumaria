@@ -1,3 +1,4 @@
+import {MountainRoutes} from '../systems/MountainRoutes.js';
 import * as THREE from 'three';
 import {FLOCKS,NESTS,flightPose,REVEAL_RADIUS} from '../systems/MountainSurvey.js';
 import {forestLayout} from './MountainForest.js';
@@ -111,6 +112,7 @@ function nursery(){
 export class MountainWildlife {
   constructor(region,survey){
     this.survey=survey;
+    this.routes=new MountainRoutes();
     const material=new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide,flatShading:true});
     this.trees=forest(region,material);
     const nest=nursery(),halo=new THREE.TorusGeometry(3.9,.105,5,28);

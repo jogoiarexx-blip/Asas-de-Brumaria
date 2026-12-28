@@ -35,8 +35,8 @@ test('a travessia exige entrar no anel, não mais cruzar a coordenada antiga',()
   assert.equal(isNearMountainPortal(point(515,-192.5,50),true),true);
   assert.equal(shouldLoadMountain(point(633,-192.5,100),true),false);
   assert.equal(shouldLoadMountain(point(633,-192.5),true),true);
-  assert.equal(shouldExitMountain(point(712,55),true),true);
-  assert.equal(shouldExitMountain(point(712,55),false),false);
+  assert.equal(shouldExitMountain(point(712,55),true),false);
+  assert.equal(shouldExitMountain(point(752,35,55),false),false);
 });
 test('indicação de missão e minimapa acompanham portal final',()=>{
   assert.equal(shouldShowMountainHint(point(633,-192.5),3,false,false),true);

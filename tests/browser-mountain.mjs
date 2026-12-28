@@ -11,7 +11,7 @@ const page=await browser.newPage({viewport:{width:1280,height:720}});
 const errors=[];
 const mountainRequests=[];
 page.on('request',r=>{
-  if(/\/(world\/Mountain(Region|Wildlife|Caves)|systems\/CaveTrial)\.js$/.test(new URL(r.url()).pathname))mountainRequests.push(r.url());
+  if(/\/(world\/Mountain(Region|Wildlife|Caves)|systems\/(CaveTrial|MountainRoutes))\.js$/.test(new URL(r.url()).pathname))mountainRequests.push(r.url());
 });
 page.on('pageerror',e=>errors.push(String(e?.stack??e)));
 page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
@@ -86,6 +86,11 @@ try{
       if(g.mapTransition||g.mountain||document.querySelector('#map-loading').open)throw Error('Carga antecipada');
     }
     g.missions.stage=stage;d.group.position.set(515,50,-192.5);
+    g.cycleMountainRoute();g.ui.update(.5,g);
+    if(g.ui.markerTarget?.x!==g.portal.position.x||g.mapTransition||g.mountain)
+      throw Error('Marcar o portal iniciou o carregamento ou errou o destino');
+    g.cycleMountainRoute();g.ui.update(.5,g);
+    if(g.ui.markerTarget)throw Error('Não voltou à rota da missão');
     return g.world.obstacles.length;
   });
   assert.deepEqual(mountainRequests,[]);
@@ -121,7 +126,7 @@ try{
     return {inMountain:g.inMountain,x:g.dragon.group.position.x,added};
   });
   assert.equal(gate.inMountain,true);
-  assert.equal(mountainRequests.length,4);
+  assert.equal(mountainRequests.length,5);
   await run('A prova não interfere na missão dos barcos',()=>{
     const g=window.__brumariaQAGame;
     g.toggleCaveTrial();
@@ -136,6 +141,20 @@ try{
     const w=window.__brumariaQAGame.world;
     return w.terrainTextures.loading.get('./assets/textures/terrain/crystal_diff_low.webp')===w.rockMap.value;
   },null,{timeout:45000});
+  await run('Radar e marcador seguem um bando, com troca pelo toque e pelo teclado',()=>{
+    const g=window.__brumariaQAGame,ui=g.ui,m=g.mountain;
+    ui.update(.5,g);
+    const button=document.getElementById('route-next');
+    if(button.classList.contains('hidden')||!ui.waypoint.textContent.includes('Navio'))throw Error('Rota inicial ausente');
+    button.click();ui.update(.5,g);ui.positionFlightMarker(g);
+    if(ui.markerTarget!==m.wildlife.leaders[0]||ui.marker.classList.contains('hidden')||
+       !ui.waypoint.textContent.includes('Aurora')||ui.marker.style.transform.includes('NaN'))
+      throw Error('Rota não acompanhou o líder');
+    return ui.waypoint.textContent;
+  });
+  await page.keyboard.press('l');
+  await page.waitForFunction(()=>window.__brumariaQAGame.ui.waypoint.textContent.includes('Poente'),null,{timeout:45000});
+  await page.screenshot({path:'artifacts/mountain-routes.png'});
   const landscape=await page.evaluate(()=>{
     const {world:w,mountain:m,camera,renderer,scene}=window.__brumariaQAGame;
     const rocks=[w.coastRocks,m.rocksMesh,m.root.getObjectByName('MACIÇO_DA_SOMBRA'),
@@ -364,10 +383,21 @@ try{
     const trees=g.mountain.obstacles.filter(o=>o.type==='tree');
     let disposed=false;
     g.mountain.wildlife.trees.addEventListener('dispose',()=>{disposed=true;});
-    g.dragon.group.position.set(712,55,35);g.dragon.airborne=true;
+    const ring=g.mountain.entryBeacon.position;
+    g.dragon.airborne=true;
+    for(const [x,y,z] of [[712,55,35],[752,55,-300],[752,90,35],[645,44,-192]]){
+      g.dragon.group.position.set(x,y,z);
+      if(g.updateExpedition(.05)||!g.inMountain||g.dragon.group.position.x<=650)
+        throw Error('Saída sem o aro de retorno');
+    }
+    g.ui.update(.5,g);
+    const target=g.ui.markerTarget;
+    if(target.x!==ring.x||target.y!==ring.y||target.z!==ring.z)throw Error('Radar e passagem desalinhados');
+    g.dragon.group.position.copy(ring);
     const returning=g.updateExpedition(.05);
     if(!document.querySelector('#map-loading').open||returning!==g.updateExpedition(.05))throw Error('Retorno sem tela ou duplicado');
     await returning;
+    if(g.ui.markerTarget||!g.ui.marker.classList.contains('hidden'))throw Error('Marcador ficou no arquipélago');
     if(g.world.mountainRegion||document.querySelector('#map-loading').open)throw Error('Retorno incompleto');
     if(g.inMountain||g.expedition.phase!=='complete'||g.progression.points!==base+3)
       throw Error('Expedição não finalizou ou premiação inválida');

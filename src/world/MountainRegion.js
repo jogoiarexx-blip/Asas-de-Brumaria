@@ -1,7 +1,7 @@
 import {batchRigidMeshes} from '../utils/rigBatch.js';
 import {buildCaves} from './MountainCaves.js';
 import * as THREE from 'three';
-import {BOAT_POSITIONS,GIANT_DRAGON_POSITION} from '../systems/ExpeditionRules.js';
+import {BOAT_POSITIONS,GIANT_DRAGON_POSITION,MOUNTAIN_EXIT} from '../systems/ExpeditionRules.js';
 import {bossDamageStage} from '../systems/AerialCombat.js';
 import {shipDamageAppearance,shipDebrisStep,shipSinkingPose} from '../systems/ShipDamage.js';
 import {bossMotionTarget,bossMotionStep} from '../systems/BossMotion.js';
@@ -93,8 +93,8 @@ export class MountainRegion {
     }
     rocks.count=used;rocks.castShadow=false;rocks.instanceMatrix.needsUpdate=true;
     this.root.add(rocks);this.rocksMesh=rocks;
-    const beacon=new THREE.Mesh(new THREE.TorusGeometry(9,.55,8,36),new THREE.MeshBasicMaterial({color:0x8bf2e9}));
-    beacon.position.set(806,55,35);beacon.rotation.y=Math.PI/2;this.root.add(beacon);this.entryBeacon=beacon;
+    const beacon=new THREE.Mesh(new THREE.TorusGeometry(MOUNTAIN_EXIT.enterRadius,.55,8,36),new THREE.MeshBasicMaterial({color:0x8bf2e9}));
+    beacon.position.set(MOUNTAIN_EXIT.x,MOUNTAIN_EXIT.y,MOUNTAIN_EXIT.z);beacon.rotation.y=Math.PI/2;this.root.add(beacon);this.entryBeacon=beacon;
   }
   /** Three enemy longships in the Mountains of Shadow.
    * Only their appearance changes: mission hitboxes, health, saves and
