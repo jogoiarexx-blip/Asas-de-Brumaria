@@ -28,7 +28,7 @@ test('trânsito de mundo só ocorre montado, no ar, na direção da passagem',()
  assert.equal(shouldLoadMountain({x:0,y:40,z:0},true),false);
  assert.equal(shouldEnterMountain({x:MOUNTAIN_PORTAL.x-1,y:MOUNTAIN_PORTAL.y,z:MOUNTAIN_PORTAL.z},true),true);
  assert.equal(shouldEnterMountain({x:MOUNTAIN_PORTAL.x-1,y:3,z:MOUNTAIN_PORTAL.z},true),false);
- assert.equal(shouldExitMountain({x:733,y:51,z:0},true),true);
+ assert.equal(shouldExitMountain({x:752,y:55,z:35},true),true);
 });
 test('dados antigos e malformados restauram progresso seguro',()=>{
  const old=normalizeExpedition(null);assert.equal(old.phase,'boats');

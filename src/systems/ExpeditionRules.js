@@ -2,9 +2,10 @@
 // The gate sits at the eastern tip of the final archipelago island (Cinzas).
 // The mountain chunk starts at x>650; keep the gate and shoreline on the first map.
 export const MOUNTAIN_PORTAL=Object.freeze({
-  x:633,z:-192.5,y:44,hintRadius:165,enterRadius:16,exitAt:752,
+  x:633,z:-192.5,y:44,hintRadius:165,enterRadius:12,
   returnX:603,returnZ:-192.5
 });
+export const MOUNTAIN_EXIT=Object.freeze({x:752,y:55,z:35,enterRadius:9});
 export const MOUNTAIN_ENTRY=Object.freeze({x:798,z:35,y:51});
 export const BOAT_POSITIONS=Object.freeze([[898,7,-90],[1050,7,143],[1206,7,-112]]);
 export const GIANT_DRAGON_POSITION=Object.freeze({x:1120,y:79,z:8});
@@ -37,14 +38,16 @@ export class ExpeditionProgress {
 }
 const horizontalPortalDistance=p=>p&&Number.isFinite(p.x)&&Number.isFinite(p.z)
  ?Math.hypot(p.x-MOUNTAIN_PORTAL.x,p.z-MOUNTAIN_PORTAL.z):Infinity;
-const withinGateHeight=p=>Number.isFinite(p?.y)&&Math.abs(p.y-MOUNTAIN_PORTAL.y)<=24;
+// Both rings lie in the YZ plane. Allow a short crossing depth so a fast
+// dragon cannot step over the trigger between two updates.
+const insideRing=(p,gate)=>Number.isFinite(p?.x)&&Number.isFinite(p.y)&&Number.isFinite(p.z)&&
+ Math.abs(p.x-gate.x)<=5&&Math.hypot(p.y-gate.y,p.z-gate.z)<=gate.enterRadius;
 /** Approaching the gate can show a hint, but must never trigger a download. */
 export const isNearMountainPortal=(p,riding=false)=>Boolean(riding)&&p?.y>14&&
  horizontalPortalDistance(p)<MOUNTAIN_PORTAL.hintRadius&&p.x<=650;
-export const shouldEnterMountain=(p,riding=false)=>Boolean(riding)&&withinGateHeight(p)&&
- horizontalPortalDistance(p)<=MOUNTAIN_PORTAL.enterRadius&&p.x<=650;
+export const shouldEnterMountain=(p,riding=false)=>Boolean(riding)&&insideRing(p,MOUNTAIN_PORTAL);
 export const shouldLoadMountain=shouldEnterMountain;
-export const shouldExitMountain=(p,riding=false)=>Boolean(riding)&&p?.x<MOUNTAIN_PORTAL.exitAt&&p.x>650;
+export const shouldExitMountain=(p,riding=false)=>Boolean(riding)&&insideRing(p,MOUNTAIN_EXIT);
 /** Only the unlocked ring can start the blocking transition. */
 export function shouldHoldMountainGate(p,riding=false,unlocked=false,loaded=false){
  return Boolean(riding&&unlocked&&!loaded&&shouldLoadMountain(p,true));
