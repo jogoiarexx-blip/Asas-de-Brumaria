@@ -30,9 +30,10 @@ async function getGLTFLoader(){
   try{return await promise;}catch(e){promise=null;throw e;}
 }
 function disposeRoot(root){
-  const geometries=new Set(),materials=new Set(),textures=new Set();
+  const geometries=new Set(),materials=new Set(),textures=new Set(),skeletons=new Set();
   root.traverse(obj=>{
     if(!obj.isMesh)return;
+    if(obj.skeleton)skeletons.add(obj.skeleton);
     if(obj.geometry)geometries.add(obj.geometry);
     for(const mat of Array.isArray(obj.material)?obj.material:[obj.material]){
       if(!mat)continue;
@@ -41,6 +42,8 @@ function disposeRoot(root){
     }
   });
   root.parent?.remove(root);
+  // A skeleton's bone texture belongs to the rig, outside its materials.
+  for(const skeleton of skeletons)skeleton.dispose();
   for(const g of geometries)g.dispose();
   for(const m of materials)m.dispose();
   for(const t of textures)t.dispose();

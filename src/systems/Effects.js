@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import {effectLimit} from './PerformanceBudget.js';
+import {commitInstances} from './instanceBatch.js';
 import {ReusableSlots} from './ReusableSlots.js';
 /** One instanced draw call per effect type, no temporary meshes or point lights. */
 export class Effects {
@@ -18,24 +19,33 @@ export class Effects {
       depthWrite:false,side:THREE.DoubleSide,blending:THREE.AdditiveBlending});
     this.pulseRing=new THREE.Mesh(new THREE.RingGeometry(.84,1,56),this.pulseMaterial);
     this.pulseRing.rotation.x=-Math.PI/2;
-    this.pulseRing.visible=false;this.pulseRing.frustumCulled=false;this.pulseRing.castShadow=false;
+    this.pulseRing.visible=false;this.pulseRing.castShadow=false;
     scene.add(this.pulseRing);this.pulseTime=0;this.pulseRadius=32;
     const capacity=effectLimit('quality');
     for(const [type,material] of Object.entries(this.materials)){
       const mesh=new THREE.InstancedMesh(this.geometry,material,capacity);
-      mesh.count=0;mesh.frustumCulled=false;mesh.castShadow=false;
+      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      mesh.count=0;mesh.visible=false;mesh.frustumCulled=false;mesh.castShadow=false;
       const pool=new ReusableSlots(capacity,()=>({
         position:new THREE.Vector3(),velocity:new THREE.Vector3(),
         life:0,maxLife:0,scale:1,rotation:0
       }));
       scene.add(mesh);this.buckets[type]={mesh,pool,particles:pool.active};
     }
+    this.batches=Object.values(this.buckets);
+    this.bounds=new THREE.Sphere();
+  }
+  clear(){
+    this.pulseTime=0;this.pulseRing.visible=false;this.pulseMaterial.opacity=0;
+    for(const bucket of this.batches){
+      bucket.pool.trim(0);
+      commitInstances(bucket.mesh,0);
+    }
   }
   setQuality(tier){
     this.limit=effectLimit(tier);
-    for(const bucket of Object.values(this.buckets)){
+    for(const bucket of this.batches){
       bucket.pool.trim(this.limit);
-      bucket.mesh.count=bucket.particles.length;
     }
   }
   burst(position,type='impact',count=12){
@@ -69,8 +79,7 @@ export class Effects {
       this.pulseMaterial.opacity=.78*Math.pow(Math.max(0,1-progress),1.25);
       this.pulseRing.visible=this.pulseTime>0;
     }
-    const d=this.dummy;
-    for(const bucket of Object.values(this.buckets)){
+    for(const bucket of this.batches){
       const particles=bucket.particles;
       for(let i=particles.length-1;i>=0;i--){
         const p=particles[i];p.life-=dt;
@@ -78,16 +87,28 @@ export class Effects {
         p.position.addScaledVector(p.velocity,dt);p.velocity.y-=8*dt;p.rotation+=dt*6;
         p.scale*=Math.max(.001,1-dt*2.1);
       }
-      bucket.mesh.count=particles.length;
-      for(let i=0;i<particles.length;i++){
-        const p=particles[i];d.position.copy(p.position);d.scale.setScalar(Math.max(.005,p.scale));
-        d.rotation.set(p.rotation*.85,p.rotation,0);d.updateMatrix();bucket.mesh.setMatrixAt(i,d.matrix);
+    }
+  }
+  // Use the final camera even when photo mode pauses simulation. Off-screen
+  // particles keep moving and can reappear before their lifetime ends.
+  prepare(frustum){
+    const d=this.dummy,bounds=this.bounds;
+    for(const {particles,mesh} of this.batches){
+      if(!particles.length&&!mesh.count)continue;
+      let count=0;
+      for(const p of particles){
+        const scale=Math.max(.005,p.scale);
+        bounds.center.copy(p.position);bounds.radius=.75*scale;
+        if(!frustum.intersectsSphere(bounds))continue;
+        d.position.copy(p.position);d.scale.setScalar(scale);
+        d.rotation.set(p.rotation*.85,p.rotation,0);d.updateMatrix();mesh.setMatrixAt(count++,d.matrix);
       }
-      if(particles.length)bucket.mesh.instanceMatrix.needsUpdate=true;
+      commitInstances(mesh,count);
     }
   }
   dispose(){
-    for(const bucket of Object.values(this.buckets))this.scene.remove(bucket.mesh);
+    this.clear();
+    for(const {mesh} of this.batches){this.scene.remove(mesh);mesh.dispose();}
     this.scene.remove(this.pulseRing);this.pulseRing.geometry.dispose();this.pulseMaterial.dispose();
     this.geometry.dispose();Object.values(this.materials).forEach(m=>m.dispose());
   }

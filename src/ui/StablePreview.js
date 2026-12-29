@@ -68,15 +68,17 @@ export class StablePreview {
     if(!this.dragging)this.rotation+=Math.min(frameDt,.12)*.13;
     this.dragon.group.rotation.y=this.rotation;
     this.setMotion(this.motion);
-    const phase=this.dragon.pose, speed=this.dragon.speed;
-    for(const {wing,elbow,tip,side} of this.dragon.wings){
-      const pose=wingPose({time:this.elapsed,side,phase,speed,wingLift:this.dragon.airborne?1:0,bank:0,climbing:0});
-      wing.rotation.z=pose.shoulder;elbow.rotation.z=pose.elbow;tip.rotation.z=pose.wrist;
-      wing.rotation.x=pose.twist;
+    if(this.dragon.externalDragonModel)updateDragonGLB(this.dragon,frameDt);
+    else{
+      const phase=this.dragon.pose, speed=this.dragon.speed;
+      for(const {wing,elbow,tip,side} of this.dragon.wings){
+        const pose=wingPose({time:this.elapsed,side,phase,speed,wingLift:this.dragon.airborne?1:0,bank:0,climbing:0});
+        wing.rotation.z=pose.shoulder;elbow.rotation.z=pose.elbow;tip.rotation.z=pose.wrist;
+        wing.rotation.x=pose.twist;
+      }
+      this.dragon.headPivot.rotation.y=Math.sin(this.elapsed*.85)*.085;
     }
-    this.dragon.headPivot.rotation.y=Math.sin(this.elapsed*.85)*.085;
     this.dragon.visual.position.y=Math.sin(this.elapsed*1.65)*.14;
-    updateDragonGLB(this.dragon,frameDt);
     this.renderer.render(this.scene,this.camera);
   }
 }

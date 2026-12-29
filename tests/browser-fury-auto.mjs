@@ -89,11 +89,26 @@ try{
     return {species:d?.externalDragonModel?.species,clips:Object.keys(d?.externalDragonModel?.slots??{})};
   });
   assert.equal(preview.species,'furia_noite','Prévia automática não usa modelo oficial inicial');
+  // Keep a reference to the retiring rig to verify GPU cleanup independently
+  // of texture streaming in the main renderer.
+  const oldRig=await page.evaluateHandle(()=>{
+    const preview=window.__dragonOfficialQA.stablePreview;
+    preview.render(.1);
+    const rigs=new Set();
+    preview.dragon.externalDragonModel.root.traverse(node=>{
+      if(node.skeleton?.boneTexture)rigs.add(node.skeleton);
+    });
+    return [...rigs];
+  });
+  assert.ok(await oldRig.evaluate(rigs=>rigs.length>0),'Prévia sem textura de esqueleto');
   await page.locator('[data-preview="furia_luz"]').click();
   await page.waitForFunction(()=>{
     const d=window.__dragonOfficialQA?.stablePreview?.dragon;
     return d?.externalDragonModel?.species==='furia_luz';
   },null,{timeout:90000});
+  assert.ok(await oldRig.evaluate(rigs=>rigs.every(s=>s.boneTexture===null)),
+    'Textura do esqueleto anterior ficou alocada');
+  await oldRig.dispose();
   const unlocked=await page.evaluate(()=>window.__dragonOfficialQA.progression.unlocked.includes('furia_luz'));
   assert.equal(unlocked,false,'Preview leaked unlock of Light Fury');
   console.log('OFFICIAL_FURY_LIGHT_PREVIEW_PASS');
