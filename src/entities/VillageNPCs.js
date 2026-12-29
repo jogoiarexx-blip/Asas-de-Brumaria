@@ -1,3 +1,4 @@
+import {VillageLimbs} from './VillageLimbs.js';
 import * as THREE from 'three';
 import {CONTRACTS} from '../systems/VillageContracts.js';
 import {actorVisualLevel} from '../systems/ActorLOD.js';
@@ -13,10 +14,6 @@ export const VILLAGERS=[
   {id:'tavi',name:'CABEÇA DE VENTO',role:'Vigia dos Horizontes',x:-29,z:31,coat:0x416b8b,cap:0xc69b5e},
   {id:'suri',name:'SURI',role:'Guardiã dos faróis',x:-30,z:-15,coat:0xa7673a,cap:0xc7a256}
 ];
-function cylinderBetween(a,b,r,mat){
-  const vector=new THREE.Vector3().subVectors(b,a),mesh=new THREE.Mesh(new THREE.CylinderGeometry(r*.78,r,vector.length(),7),mat);
-  mesh.position.copy(a).add(b).multiplyScalar(.5);mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),vector.normalize());mesh.castShadow=true;return mesh;
-}
 function labelSprite(title,role){
   const canvas=document.createElement('canvas');canvas.width=512;canvas.height=128;
   const ctx=canvas.getContext('2d');ctx.fillStyle='rgba(7,40,46,.9)';ctx.roundRect(5,8,502,109,24);ctx.fill();
@@ -32,7 +29,6 @@ export class VillageNPCs {
     this.modelLoading=null;this.loadedModels=new Set();this.modelFailures=new Set();
     const face=new THREE.MeshLambertMaterial({color:0xdba779});
     const hair=new THREE.MeshLambertMaterial({color:0x423631});
-    const legs=new THREE.MeshLambertMaterial({color:0x344c50});
     const eye=new THREE.MeshBasicMaterial({color:0x1b292c});
     for(const spec of VILLAGERS){
       const root=new THREE.Group();root.position.set(spec.x,world.heightAt(spec.x,spec.z),spec.z);root.rotation.y=Math.atan2(spec.x,spec.z)+Math.PI;
@@ -43,20 +39,15 @@ export class VillageNPCs {
       const torso=new THREE.Mesh(new THREE.CylinderGeometry(.47,.62,1.3,9),coat);torso.position.y=1.65;torso.castShadow=true;body.add(torso);
       const head=new THREE.Mesh(new THREE.SphereGeometry(.4,12,9),face);head.position.y=2.7;body.add(head);
       const hairTop=new THREE.Mesh(new THREE.SphereGeometry(.42,10,7),hair);hairTop.scale.y=.42;hairTop.position.y=3.04;body.add(hairTop);
+      const limbs=new VillageLimbs(coat.color);body.add(limbs);
       for(const side of [-1,1]){
-        const leg=new THREE.Group();leg.position.set(side*.25,.95,0);
-        leg.add(cylinderBetween(new THREE.Vector3(),new THREE.Vector3(0,-.8,0),.19,legs));
-        body.add(leg);(root.userData.legs??=[]).push({leg,side});
-        const arm=new THREE.Group();arm.position.set(side*.56,2.13,0);
-        arm.add(cylinderBetween(new THREE.Vector3(),new THREE.Vector3(side*.11,-.95,.17),.16,coat));body.add(arm);
-        (root.userData.arms??=[]).push({arm,side});
         const e=new THREE.Mesh(new THREE.SphereGeometry(.055,7,6),eye);e.position.set(side*.16,2.73,-.36);body.add(e);
       }
       const hat=new THREE.Mesh(new THREE.ConeGeometry(.55,.57,8),cap);hat.position.y=3.32;body.add(hat);
       const halo=new THREE.Mesh(new THREE.TorusGeometry(.95,.065,6,30),new THREE.MeshBasicMaterial({color:0xffdf98}));halo.rotation.x=Math.PI/2;halo.position.y=.12;root.add(halo);
       root.add(labelSprite(spec.name,spec.role));scene.add(root);
       const collider=world.addObstacle(spec.x,root.position.y,spec.z,.63,3.5,'npc');
-      this.npcs.push({spec,root,body,halo,collider,
+      this.npcs.push({spec,root,body,limbs,halo,collider,
         brain:makeVillageBrain(spec,this.npcs.length),
         blocked:false,model:null,modelStatus:'unloaded'});
     }
@@ -171,10 +162,7 @@ export class VillageNPCs {
       if(npc.root.visible)model.mixer?.update(Math.min(.12,Math.max(0,dt)));
     }else if(npc.root.visible){
       const stride=state==='walk'?Math.sin(npc.brain.steps*.43)*.43:0;
-      for(const {arm,side} of npc.root.userData.arms)
-        arm.rotation.x=-side*stride*.65;
-      for(const {leg,side} of npc.root.userData.legs??[])
-        leg.rotation.x=side*stride;
+      npc.limbs.pose(stride);
       npc.body.position.y=state==='walk'?Math.abs(stride)*.045:0;
     }
   }

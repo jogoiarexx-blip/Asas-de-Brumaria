@@ -305,6 +305,16 @@ export class Game {
   }
   renderDiagnostics(fps){
     if(!this.diagnosticsVisible)return;
+    // F3 samples once a second. No temporary actor lists in ordinary frames.
+    const guardians=this.frontier.activeGuardians;
+    const levels=[...this.wildDragons.creatures.map(c=>c.visualLevel),
+      ...this.enemies.enemies.filter(e=>e.active&&e.alive).map(e=>e.visualLevel),
+      ...guardians.map(e=>e.visualLevel),
+      ...this.villagers.npcs.map(n=>n.root.visible?'full':'hidden')];
+    this.actorStats=sceneActorStats(levels);
+    this.actorStats.proxied=this.wildDragons.creatures.filter(c=>c.lowDetail.visible&&c.group.visible).length+
+      this.enemies.enemies.filter(e=>e.proxy.visible&&e.group.visible).length+
+      guardians.filter(e=>e.proxy.visible&&e.group.visible).length;
     let active=0,drawn=0;
     for(const bucket of this.effects.batches){
       active+=bucket.particles.length;drawn+=bucket.mesh.count;
@@ -365,14 +375,6 @@ export class Game {
     this.enemies.setDetail(observer,tier,camera,forward);
     this.frontier.setDetail(observer,tier,camera,forward);
     this.villagers.setDetail(observer,tier,camera,forward,this.started&&!this.preparing);
-    const levels=[...this.wildDragons.creatures.map(c=>c.visualLevel),
-      ...this.enemies.enemies.filter(e=>e.active&&e.alive).map(e=>e.visualLevel),
-      ...this.frontier.activeGuardians.map(e=>e.visualLevel),
-      ...this.villagers.npcs.map(n=>n.root.visible?'full':'hidden')];
-    this.actorStats=sceneActorStats(levels);
-    this.actorStats.proxied=this.wildDragons.creatures.filter(c=>c.lowDetail.visible&&c.group.visible).length+
-      this.enemies.enemies.filter(e=>e.proxy.visible&&e.group.visible).length+
-      this.frontier.activeGuardians.filter(e=>e.proxy.visible&&e.group.visible).length;
   }
   bindOrbitControls(){
     // Orbit only on the canvas: HUD buttons and the stable panel remain clickable.
@@ -752,6 +754,8 @@ export class Game {
         await this.world.prepareStartingIsland(this.dragon.group.position);
       }
       loading.step(4,'Alinhando a câmera…');
+      const focus=this.dragon.riding?this.dragon.group.position:this.hero.group.position;
+      this.dayNight.update(0,focus);
       this.updateCamera(2);
       this.renderWorld(.35);
       if(entering){

@@ -42,7 +42,7 @@ export function buildRefugeCoast(world){
     for(const [u,,v] of circle(x,z,0,2,6))taper(u,v,15.8,19,.21,.17,0x4d3931,5);
     taper(x,z,18.8,19.3,3.3,3.15,0xd28a45);
     taper(x,z,19.3,22,3.15,.18,0x236263);
-    const lamp=new THREE.Mesh(new THREE.OctahedronGeometry(1.45),world.pierLamp.material);
+    const lamp=world.createLantern(1.45);
     lamp.name='LUZ_DO_PORTO';
     lamp.position.set(x,17.4,z);
     world.scene.add(lamp);

@@ -91,6 +91,10 @@ try{
     const lamp=world.villageLamps.find(l=>l.name==='LUZ_DO_PORTO');
     world.setNightGlow(0);
     const day=lamp.material.emissiveIntensity;
+    if(world.lanternGlow.visible)throw Error('Brilho diurno ativo');
+    if(!world.lampBatch.isInstancedMesh||world.villageLamps.some(lamp=>
+      lamp.parent||lamp.material!==world.lampBatch.material||lamp.geometry!==world.lampBatch.geometry))
+      throw Error('Lanternas duplicadas na cena');
     world.setNightGlow(1);
     const lit=lamp.material.emissiveIntensity>day;
     const blocked=[];

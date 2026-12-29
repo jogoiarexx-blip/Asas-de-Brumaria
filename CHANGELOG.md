@@ -1,3 +1,11 @@
+## CP43 — Sombras, lanternas e patrulhas
+
+- Os moradores com modelos simples desenham braços e pernas em um único lote por pessoa. Cada articulação mantém o movimento da caminhada, inclusive na sombra.
+- No modo Equilibrado, a sombra dos inimigos acompanha corpo, cabeça, asas e cauda. O modo Qualidade mantém também as sombras dos detalhes menores.
+- As lanternas da vila, dos faróis e do porto compartilham uma malha e um material. A câmera filtra cada lanterna antes do desenho. O brilho fica desligado de dia e no segundo mapa.
+- Sentinelas e guardiões distantes deixam de animar o modelo oculto. No Equilibrado, patrulhas fora de vista a mais de 190 m atualizam a cada 0,2 s. A distância continua sendo verificada a cada quadro.
+- A iluminação acompanha o jogador já no primeiro quadro após uma travessia. As estatísticas de personagens só são calculadas quando o painel F3 está aberto.
+
 ## CP42 — Memória e efeitos de voo
 
 - Trocar o dragão ou o modelo do cavaleiro libera as texturas de animação dos esqueletos anteriores. A prévia do estábulo também libera essas texturas.

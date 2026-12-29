@@ -123,6 +123,10 @@ try{
     if(g.mapTransition||document.querySelector('#map-loading').open)throw Error('Tela de viagem ficou aberta');
     if(g.effects.pulseRing.visible||g.effects.buckets.pulse.particles.length)
       throw Error('Pulso da ilha atravessou o portal');
+    if(g.world.lampBatch.visible||g.world.lanternGlow.visible)
+      throw Error('Lanternas da vila ativas no segundo mapa');
+    if(Math.abs(g.world.sun.target.position.x-g.dragon.group.position.x)>5)
+      throw Error('A luz não acompanhou a chegada às montanhas');
     if(!g.world.harbor.away||g.world.harbor.boats.some(b=>b.root.visible))throw Error('Porto ativo nas montanhas');
     if(!g.mountain||!g.world.mountainRegion)throw Error('Carregamento dinâmico não criou MountainRegion');
     const added=g.mountain.obstacles.length;
