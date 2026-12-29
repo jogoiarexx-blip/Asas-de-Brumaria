@@ -9,9 +9,10 @@ const browser=await chromium.launch({headless:true,args:[
 ]});
 const page=await browser.newPage({viewport:{width:1280,height:720}});
 const errors=[];
+// TerrainOcclusion is now shared with the village. Only map-specific code waits for the gate.
 const mountainRequests=[];
 page.on('request',r=>{
-  if(/\/(world\/(Mountain(Region|Wildlife|Caves)|TerrainOcclusion)|systems\/(CaveTrial|MountainRoutes))\.js$/.test(new URL(r.url()).pathname))mountainRequests.push(r.url());
+  if(/\/(world\/Mountain(Region|Wildlife|Caves)|systems\/(CaveTrial|MountainRoutes))\.js$/.test(new URL(r.url()).pathname))mountainRequests.push(r.url());
 });
 page.on('pageerror',e=>errors.push(String(e?.stack??e)));
 page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
@@ -119,6 +120,7 @@ try{
     window.resumePassage();
     await g.mapTransition;
     if(g.mapTransition||document.querySelector('#map-loading').open)throw Error('Tela de viagem ficou aberta');
+    if(!g.world.harbor.away||g.world.harbor.boats.some(b=>b.root.visible))throw Error('Porto ativo nas montanhas');
     if(!g.mountain||!g.world.mountainRegion)throw Error('Carregamento dinâmico não criou MountainRegion');
     const added=g.mountain.obstacles.length;
     if(added<3)throw Error('Região não tem colisões');
@@ -126,7 +128,7 @@ try{
     return {inMountain:g.inMountain,x:g.dragon.group.position.x,added};
   });
   assert.equal(gate.inMountain,true);
-  assert.equal(mountainRequests.length,6);
+  assert.equal(mountainRequests.length,5);
   await run('A prova não interfere na missão dos barcos',()=>{
     const g=window.__brumariaQAGame;
     g.toggleCaveTrial();
@@ -412,6 +414,7 @@ try{
     if(!document.querySelector('#map-loading').open||returning!==g.updateExpedition(.05))throw Error('Retorno sem tela ou duplicado');
     await returning;
     if(g.ui.markerTarget||!g.ui.marker.classList.contains('hidden'))throw Error('Marcador ficou no arquipélago');
+    if(g.world.harbor.away)throw Error('O porto não retomou as rotas');
     if(!g.islandSignals.visible||g.world.mountainRegion||document.querySelector('#map-loading').open)throw Error('Retorno incompleto');
     if(g.inMountain||g.expedition.phase!=='complete'||g.progression.points!==base+3)
       throw Error('Expedição não finalizou ou premiação inválida');

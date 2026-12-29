@@ -5,18 +5,24 @@ import {landmarkCollisionVolumes} from '../utils/collision.js';
 export class Landmarks {
   constructor(scene,world){
     this.scene=scene;
+    const stone=new THREE.MeshStandardMaterial({color:0x50696d,roughness:.83,flatShading:true});
+    const glow=new THREE.MeshBasicMaterial({color:0xe3d8a3,transparent:true,opacity:.45});
+    const pedestal=new THREE.CylinderGeometry(3.4,4.3,1.5,7);
+    const column=new THREE.CylinderGeometry(1.2,2.1,8.3,5);
+    const bands=new THREE.TorusGeometry(.8,.1,5,6);
+    const halo=new THREE.TorusGeometry(4.2,.12,6,36),gem=new THREE.OctahedronGeometry(1.65);
+    const pose=new THREE.Matrix4();
     this.objects=LANDMARKS.map((def,index)=>{
       const g=new THREE.Group();g.position.set(def.x,world.heightAt(def.x,def.z),def.z);
-      const stone=new THREE.MeshStandardMaterial({color:0x50696d,roughness:.83,flatShading:true});
       const rune=new THREE.MeshStandardMaterial({color:index%2?0xe5cf82:0x86eff3,emissive:index%2?0x8b6435:0x2c9ca9,emissiveIntensity:1.8,metalness:.15});
-      const base=new THREE.Mesh(new THREE.CylinderGeometry(3.4,4.3,1.5,7),stone);base.position.y=.75;base.receiveShadow=true;g.add(base);
-      const pillar=new THREE.Mesh(new THREE.CylinderGeometry(1.2,2.1,8.3,5),stone);pillar.position.y=5.4;pillar.castShadow=true;g.add(pillar);
-      for(let j=0;j<3;j++){
-        const line=new THREE.Mesh(new THREE.TorusGeometry(.8,.1,5,6),rune);
-        line.rotation.x=Math.PI/2;line.position.y=4+j*1.35;g.add(line);
-      }
-      const crystal=new THREE.Mesh(new THREE.OctahedronGeometry(1.65),rune);crystal.position.y=10.65;g.add(crystal);
-      const ring=new THREE.Mesh(new THREE.TorusGeometry(4.2,.12,6,36),new THREE.MeshBasicMaterial({color:0xe3d8a3,transparent:true,opacity:.45}));
+      const base=new THREE.Mesh(pedestal,stone);base.position.y=.75;base.receiveShadow=true;g.add(base);
+      const pillar=new THREE.Mesh(column,stone);pillar.position.y=5.4;pillar.castShadow=true;g.add(pillar);
+      // One draw per monument. Its rune intensity is still independent.
+      const lines=new THREE.InstancedMesh(bands,rune,3);
+      for(let j=0;j<3;j++)lines.setMatrixAt(j,pose.makeRotationX(Math.PI/2).setPosition(0,4+j*1.35,0));
+      g.add(lines);
+      const crystal=new THREE.Mesh(gem,rune);crystal.position.y=10.65;g.add(crystal);
+      const ring=new THREE.Mesh(halo,glow);
       ring.rotation.x=Math.PI/2;ring.position.y=1.8;g.add(ring);
       // Match the visible 7-sided pedestal and column with separate height-aware colliders.
       for(const collider of landmarkCollisionVolumes(def.x,def.z,g.position.y)){
@@ -80,8 +86,14 @@ export class Landmarks {
       scene.add(g);return {g,crystal,ring,rune,decor};
     });
   }
-  update(time,discovery){this.objects.forEach((object,i)=>{
-    const seen=discovery.found[i];object.crystal.rotation.y=time*.8+i;
+  update(time,discovery,eye){this.objects.forEach((object,i)=>{
+    const seen=discovery.found[i],center=object.g.position;
+    const d2=eye?(eye.x-center.x)**2+(eye.z-center.z)**2:0;
+    const interval=d2>550**2 ? .3 : d2>190**2 ? .1 : 0;
+    // Only decoration is throttled. Changes in discovery are immediate.
+    if(interval&&object.seen===seen&&time>=object.lastPose&&time-object.lastPose<interval)return;
+    object.lastPose=time;object.seen=seen;
+    object.crystal.rotation.y=time*.8+i;
     object.decor.rotation.y=Math.sin(time*.16+i)*.06;
     object.crystal.position.y=10.65+Math.sin(time*1.5+i)*.35;
     object.rune.emissiveIntensity=seen?.25:1.2+Math.sin(time*2+i)*.25;

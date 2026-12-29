@@ -113,12 +113,19 @@ export function buildHarbor(world){
     const mast=world.addObstacle(0,-.2,0,.4,8.7,'mast');mast.moving=true;
     return {root,hull,wake,body,mast,route,pose:{}};
   });
-  const harbor={quay,boats,...buildPortLife(world)};
+  const harbor={quay,boats,away:false,...buildPortLife(world)};
   updateHarbor(harbor,0);
   return harbor;
 }
 
 export function updateHarbor(harbor,time,eye){
+  if(harbor.away){
+    harbor.quay.visible=false;
+    for(const boat of harbor.boats)boat.root.visible=false;
+    for(const launch of harbor.launches)launch.root.visible=false;
+    for(const angler of harbor.anglers)angler.root.visible=false;
+    return;
+  }
   updatePortLife(harbor,time,eye);
   harbor.quay.visible=!eye||Math.hypot(eye.x-57,eye.z-111)<440;
   for(const {root,hull,wake,body,mast,route,pose} of harbor.boats){

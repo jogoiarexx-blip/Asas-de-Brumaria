@@ -84,8 +84,8 @@ export function buildPortLife(world){
 }
 export function updatePortLife(life,t,eye){
   for(const boat of life.launches){
-    positionLaunch(boat,t);
     boat.root.visible=!eye||Math.hypot(eye.x-boat.pose.x,eye.z-boat.pose.z)<320;
+    if(boat.root.visible)positionLaunch(boat,t);
   }
   for(const {root,rod,line,float,phase} of life.anglers){
     root.visible=!eye||Math.hypot(root.position.x-eye.x,root.position.z-eye.z)<175;

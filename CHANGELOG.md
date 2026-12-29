@@ -1,3 +1,11 @@
+## CP41 — Vila e oceano
+
+- A câmera seleciona os setores do oceano que podem aparecer na tela. Eles continuam em uma única chamada de desenho, com a malha, as ondas e as texturas originais. A câmera parada reutiliza os mesmos índices.
+- No Refúgio, as paredes das casas e o relevo ocultam elementos da vila e barcos totalmente encobertos. O jogo preserva as colisões, as interações e os objetos necessários para projetar sombras.
+- Caixas e postes da vila são desenhados em lotes. Os nove monumentos compartilham geometrias e atualizam as animações distantes com menor frequência. As descobertas continuam imediatas.
+- O porto suspende as rotas durante a visita às montanhas. Quando você volta, os veleiros retomam as posições correspondentes ao relógio do jogo.
+- Pressione F3 para consultar o número de setores do mar enviados para desenho e os grupos ocultos na vila. Use B para comparar os modos gráficos.
+
 ## CP40 — Desempenho de voo
 
 - O personagem e o dragão usam menos triângulos quando aparecem pequenos na tela. De perto, a malha original continua ativa. As versões compartilham o esqueleto, as animações e os materiais.
