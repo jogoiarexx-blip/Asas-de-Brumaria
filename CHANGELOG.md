@@ -1,3 +1,10 @@
+## CP42 — Memória e efeitos de voo
+
+- Trocar o dragão ou o modelo do cavaleiro libera as texturas de animação dos esqueletos anteriores. A prévia do estábulo também libera essas texturas.
+- Durante o voo e na prévia, só o dragão exibido recebe animação. A física, a posição da sela e o movimento do corpo continuam ativos.
+- A câmera filtra as partículas de combate e resgate antes de montar o lote de desenho. Elas continuam se movendo fora da tela. O painel F3 mostra quantas estão no enquadramento em relação ao total ativo.
+- Os efeitos, a espuma e as correntes de ar atualizam apenas o trecho usado de cada lote. Ao trocar de mapa ou restaurar a posição, os efeitos antigos e os rastros são limpos.
+
 ## CP41 — Vila e oceano
 
 - A câmera seleciona os setores do oceano que podem aparecer na tela. Eles continuam em uma única chamada de desenho, com a malha, as ondas e as texturas originais. A câmera parada reutiliza os mesmos índices.

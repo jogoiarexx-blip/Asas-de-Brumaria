@@ -132,7 +132,10 @@ export class Game {
     // Three updates the camera matrices before this hook, including in
     // photo mode. Restore visibility before the next simulation tick.
     this.scene.onBeforeRender=(renderer,scene,camera)=>{
-      if(camera===this.camera)this.coastalView.begin(camera,this.world,this.graphics.shadowsActive);
+      if(camera===this.camera){
+        this.coastalView.begin(camera,this.world,this.graphics.shadowsActive);
+        this.effects.prepare(this.coastalView.frustum);
+      }
     };
     this.scene.onAfterRender=()=>this.coastalView.end();
     this.paused=false;this.initPauseControls();
@@ -302,8 +305,10 @@ export class Game {
   }
   renderDiagnostics(fps){
     if(!this.diagnosticsVisible)return;
-    let active=0;
-    for(const bucket of Object.values(this.effects.buckets))active+=bucket.particles.length;
+    let active=0,drawn=0;
+    for(const bucket of this.effects.batches){
+      active+=bucket.particles.length;drawn+=bucket.mesh.count;
+    }
     document.getElementById('performance-panel').textContent=performanceSnapshot({
       fps,renderer:this.renderer,projectiles:this.projectiles.length,effects:active,
       tier:this.graphics.tier,mounted:this.dragon.riding,
@@ -313,6 +318,7 @@ export class Game {
     const wildlife=this.mountain?.wildlife;
     const saved=this.camera.userData.flightBudget?.saved??0;
     document.getElementById('performance-panel').textContent+=
+      '\nPARTÍCULAS · '+drawn+'/'+active+' em tela'+
       '\nLOD · '+saved.toLocaleString('pt-BR')+' triângulos poupados nos modelos'+
       (wildlife?'\nPINHAL · '+wildlife.trees.count+'/'+wildlife.forest.total+' árvores · '+wildlife.occluded+' grupos atrás do relevo':'');
     const {ocean,occluded}=this.coastalView;
@@ -731,6 +737,7 @@ export class Game {
     this.mapTransition=(async()=>{
       await loading.open(entering);
       this.clearProjectiles();
+      this.effects.clear();this.flightTrails.clear();
       if(entering){
         await this.buildMountain();
         this.placeAtPassage(true);
@@ -1306,6 +1313,7 @@ export class Game {
   resetPosition(respawn=false){
     if(this.mapTransition)return this.mapTransition;
     if(this.inMountain)return this.switchMap('village',respawn);
+    this.effects.clear();this.flightTrails.clear();
     this.placeInVillage(respawn);
     this.saveGame();
   }

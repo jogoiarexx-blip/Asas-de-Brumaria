@@ -27,10 +27,11 @@ async function addons(){
 function disposeModels(hero){
  for(const mixer of hero.glbMixers??[])mixer.stopAllAction();
  hero.glbMixers=[];
- const materials=new Set(),geometries=new Set(),textures=new Set();
+ const materials=new Set(),geometries=new Set(),textures=new Set(),skeletons=new Set();
  for(const root of hero.glbRoots??[]){
    root.traverse(node=>{
      if(!node.isMesh)return;
+     if(node.skeleton)skeletons.add(node.skeleton);
      if(node.geometry)geometries.add(node.geometry);
      for(const mat of (Array.isArray(node.material)?node.material:[node.material])){
        if(!mat)continue;materials.add(mat);
@@ -39,6 +40,8 @@ function disposeModels(hero){
    });
    root.parent?.remove(root);
  }
+ // A skeleton's bone texture belongs to the rig, outside its materials.
+ for(const skeleton of skeletons)skeleton.dispose();
  for(const g of geometries)g.dispose();for(const t of textures)t.dispose();for(const m of materials)m.dispose();
  hero.glbRoots=[];hero.glbClips=[];hero.externalModel=null;hero.externalMixer=null;hero.externalClips=null;
  hero.riderVisualReady=false;

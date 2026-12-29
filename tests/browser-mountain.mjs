@@ -105,6 +105,7 @@ try{
       return build.call(g);
     };
     g.dragon.group.position.set(632,44,-192.5);
+    g.effects.pulse(g.dragon.group.position);
     const first=g.updateExpedition(.05);
     if(!first||first!==g.updateExpedition(.05))throw Error('Transição duplicada');
     window.travelTime=g.elapsed;
@@ -120,6 +121,8 @@ try{
     window.resumePassage();
     await g.mapTransition;
     if(g.mapTransition||document.querySelector('#map-loading').open)throw Error('Tela de viagem ficou aberta');
+    if(g.effects.pulseRing.visible||g.effects.buckets.pulse.particles.length)
+      throw Error('Pulso da ilha atravessou o portal');
     if(!g.world.harbor.away||g.world.harbor.boats.some(b=>b.root.visible))throw Error('Porto ativo nas montanhas');
     if(!g.mountain||!g.world.mountainRegion)throw Error('Carregamento dinâmico não criou MountainRegion');
     const added=g.mountain.obstacles.length;

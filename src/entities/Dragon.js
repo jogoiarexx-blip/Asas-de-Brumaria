@@ -527,12 +527,19 @@ export class Dragon {
     this.group.rotation.y=this.yaw;
     const floorNow=Math.max(2.7,this.world.groundHeightAt(this.group.position.x,this.group.position.z,1.65)+2.58);
     this.pose=this.skim>0?'cruise':flightPhase(this.airborne,this.takeoffTime,this.group.position.y-floorNow,this.verticalVelocity<-.8,this.landingTimer);
-    this.eyeGlowMaterial.emissiveIntensity=.25+(this.attackTime>0?.52:0)+
-      (this.hurtTime>0?.42:0)+(this.airborne?.08:0);
-    const wingLift=liftBlend(this.airborne,this.takeoffTime,this.landingTimer);
     const contact=flightContactPose({phase:this.pose,takeoffTime:this.takeoffTime,landingTimer:this.landingTimer});
     // Apply squash *and* gait bob once at the end; a second assignment previously erased it.
     const bob=this.riding?Math.sin(time*(3+this.speed*.07))*(this.airborne?.11:.025):Math.sin(time*2)*.09;
+    this.visual.rotation.y=Math.sin(time*34)*this.hurtTime*.12;
+    this.visual.position.y=THREE.MathUtils.damp(this.visual.position.y,visualContactHeight(contact.offsetY,bob),12,dt);
+    // Flight physics and saddle motion above are shared by both rigs.
+    if(this.externalDragonModel)updateDragonGLB(this,dt);
+    else this.updateProceduralRig(dt,time,contact);
+  }
+  updateProceduralRig(dt,time,contact){
+    this.eyeGlowMaterial.emissiveIntensity=.25+(this.attackTime>0?.52:0)+
+      (this.hurtTime>0?.42:0)+(this.airborne?.08:0);
+    const wingLift=liftBlend(this.airborne,this.takeoffTime,this.landingTimer);
     for(const {wing,elbow,tip,side} of this.wings){
       const pose=wingPose({time,side,phase:this.pose,speed:this.speed,bank:this.bank,wingLift,climbing:this.verticalVelocity,dive:this.dive,skim:this.skim});
       wing.rotation.z=THREE.MathUtils.damp(wing.rotation.z,pose.shoulder-side*contact.wingFold,7,dt);
@@ -566,10 +573,7 @@ export class Dragon {
     this.jawPivot.rotation.x=THREE.MathUtils.damp(this.jawPivot.rotation.x,this.attackTime>0?-.48:Math.sin(time*1.7)*.025,11,dt);
     this.muzzleGlow.visible=this.attackTime>.06;
     if(this.muzzleGlow.visible)this.muzzleGlow.scale.setScalar(1+(1-this.attackTime/.35)*1.4);
-    this.visual.rotation.y=Math.sin(time*34)*this.hurtTime*.12;
     const blink=Math.sin(time*.65)**18;
     for(const eye of this.eyeBlink)eye.scale.y=Math.max(.065,1-.93*blink);
-    this.visual.position.y=THREE.MathUtils.damp(this.visual.position.y,visualContactHeight(contact.offsetY,bob),12,dt);
-    updateDragonGLB(this,dt);
   }
 }

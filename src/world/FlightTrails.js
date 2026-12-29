@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {commitInstances as commit} from '../systems/instanceBatch.js';
 import {THERMALS} from '../entities/FlightFlow.js';
 import {seededRandom} from '../utils/math.js';
 
@@ -25,10 +26,6 @@ function batch(scene,name,geometry,color,opacity,capacity){
   scene.add(mesh);
   return mesh;
 }
-function commit(mesh,count){
-  mesh.count=count;mesh.visible=count>0;
-  if(count)mesh.instanceMatrix.needsUpdate=true;
-}
 
 // World-space droplets follow ballistic arcs. Foam stays behind on the ocean
 // even when the camera turns. All slots and both draw batches are reused.
@@ -40,6 +37,11 @@ export class FlightTrails {
     this.next=0;this.clock=0;this.remaining=0;
     this.random=seededRandom(792);this.transform=new THREE.Object3D();
     this.point=new THREE.Vector3();
+  }
+  clear(){
+    this.clock=this.remaining=this.next=0;
+    for(const slot of this.slots)slot.life=0;
+    commit(this.spray,0);commit(this.wind,0);
   }
   columns(time,position,economy){
     const obj=this.transform;
