@@ -1,3 +1,11 @@
+## CP40 — Desempenho de voo
+
+- O personagem e o dragão usam menos triângulos quando aparecem pequenos na tela. De perto, a malha original continua ativa. As versões compartilham o esqueleto, as animações e os materiais.
+- Nas montanhas, o relevo pode encobrir navios, ninhos e setores inteiros do pinhal. O jogo mantém as colisões e o combate ativos. Os setores visíveis compartilham uma chamada de desenho.
+- A vegetação em cache deixa de reaparecer em ilhas ocultas. Sombras de árvores ficam na faixa próxima. Os sinais das missões do arquipélago saem da cena durante a viagem às montanhas.
+- O terreno prioriza texturas de costas próximas. As metas para mapas ativos são 20, 32 e 72 MiB nos modos leve, equilibrado e detalhado. A previsão inclui prévias e mipmaps. Durante uma troca, a textura anterior pode continuar em memória até a substituta ficar pronta.
+- F3 mostra a redução de triângulos dos modelos, a previsão de memória do terreno e, nas montanhas, as árvores enviadas para desenho e os grupos ocultos pelo relevo.
+
 ## Rotas de voo nas montanhas
 
 - Depois de liberar o fogo, monte no dragão e pressione L ou toque no radar para localizar o portal. Repita para voltar ao objetivo atual.

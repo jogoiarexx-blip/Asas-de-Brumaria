@@ -67,6 +67,24 @@ try{
  assert.equal(next.proxyVisible,false);
  assert.ok(next.realMeshes>0);
  assert.ok(next.obstacleCount>0);
+ const hidden=await page.evaluate(async()=>{
+  const {world:w,camera:cam}=window.__impostorQA;
+  const {ISLANDS}=await import('./src/world/config.js');
+  const island=ISLANDS[1],batch=w.impostors.groups.get(island.name);
+  const origin=cam.position.clone();
+  try{
+    cam.position.set(1220,120,35);
+    for(let tick=0;tick<3;tick++)w.impostors.update(cam.position,cam,'balanced',1);
+    const loaded=w.foliageByIsland.get(island.name);
+    return {state:batch.state,resident:loaded.length,visible:[...loaded,...batch.batches.map(b=>b.mesh)].filter(m=>m.visible).length};
+  }finally{
+    cam.position.copy(origin);
+    w.impostors.update(cam.position,cam,'balanced',1);
+  }
+ });
+ assert.equal(hidden.state,'hidden');
+ assert.ok(hidden.resident>0);
+ assert.equal(hidden.visible,0);
  assert.deepEqual(errors,[]);
  await page.screenshot({path:'artifacts/v155-islands-webp.png'});
  console.log('WEBP_ISLAND_HLOD_V155_PASS',JSON.stringify({first,next}));

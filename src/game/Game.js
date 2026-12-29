@@ -135,6 +135,14 @@ export class Game {
     this.missions=new Missions(this.scene,this.audio,()=>{if(this.missions)this.ui.updateQuest(this.missions);},this.enemies,
       stage=>{this.progression.grant(REWARDS[stage]??1);this.saveGame();this.ui.toast(`Missão concluída! +${REWARDS[stage]??1} ponto(s) de treino.`,4);});
     this.missions.onCheckpoint=()=>this.saveGame();
+    // One identity parent for the old map's objectives. Children retain
+    // their individual discovery, rescue and mission visibility flags.
+    this.islandSignals=new THREE.Group();
+    this.islandSignals.add(...this.landmarks.objects.map(site=>site.g),
+      ...this.missions.rings,...this.missions.targets,...this.missions.crystals,
+      ...this.missions.hatchlings,this.missions.nest);
+    for(const {cores,rings} of this.frontier.markers.values())this.islandSignals.add(cores,rings);
+    this.scene.add(this.islandSignals);
     // Position the refuge beacon just above the actual terrain surface.
     this.missions.nest.position.y=this.world.groundHeightAt(0,0,1.65)+3.2;
     this.training=new Training(this.scene,()=>{},(mode,reward)=>{
@@ -294,6 +302,14 @@ export class Game {
       visibleIslands:this.world.visibleIslandCount,totalIslands:ISLANDS.length,
       actorsVisible:this.actorStats.visible,actorsLimited:this.actorStats.limited,
       actorsProxied:this.actorStats.proxied??0});
+    const wildlife=this.mountain?.wildlife;
+    const saved=this.camera.userData.flightBudget?.saved??0;
+    document.getElementById('performance-panel').textContent+=
+      '\nLOD · '+saved.toLocaleString('pt-BR')+' triângulos poupados nos modelos'+
+      (wildlife?'\nPINHAL · '+wildlife.trees.count+'/'+wildlife.forest.total+' árvores · '+wildlife.occluded+' grupos atrás do relevo':'');
+    const maps=this.world.terrainTextures.budget;
+    if(maps)document.getElementById('performance-panel').textContent+=
+      '\nTERRENO · previsão '+Math.ceil(maps.planned)+'/'+maps.limit+' MiB';
     const islandLOD=this.world.detailStream;
     if(islandLOD){
       const d=islandLOD.stats;
@@ -320,6 +336,10 @@ export class Game {
     }
   }
   updateActorDetail(){
+    const budget=this.camera.userData.flightBudget??={saved:0};
+    budget.saved=0;
+    this.islandSignals.visible=!this.inMountain;
+    this.mountain?.wildlife?.updateVisibility(this.camera);
     const observer=this.dragon.riding?this.dragon.group.position:this.hero.group.position;
     const camera=this.camera.position;
     const forward=this.camera.getWorldDirection(this.actorViewDirection);
@@ -1368,6 +1388,7 @@ export class Game {
         this.updateCamera(dt);
         this.skyDome.update(this.camera,{sun:this.world.sunOrb,moon:this.dayNight.moon,night:this.dayNight.starMaterial.opacity/.88,time:this.elapsed});
       }
+      if(this.photoMode)this.updateActorDetail();
       this.world.prepareShadows(realDt,this.graphics.shadowsActive,true);
       this.renderer.render(this.scene,this.camera);
       return;

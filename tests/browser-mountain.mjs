@@ -11,7 +11,7 @@ const page=await browser.newPage({viewport:{width:1280,height:720}});
 const errors=[];
 const mountainRequests=[];
 page.on('request',r=>{
-  if(/\/(world\/Mountain(Region|Wildlife|Caves)|systems\/(CaveTrial|MountainRoutes))\.js$/.test(new URL(r.url()).pathname))mountainRequests.push(r.url());
+  if(/\/(world\/(Mountain(Region|Wildlife|Caves)|TerrainOcclusion)|systems\/(CaveTrial|MountainRoutes))\.js$/.test(new URL(r.url()).pathname))mountainRequests.push(r.url());
 });
 page.on('pageerror',e=>errors.push(String(e?.stack??e)));
 page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
@@ -126,7 +126,7 @@ try{
     return {inMountain:g.inMountain,x:g.dragon.group.position.x,added};
   });
   assert.equal(gate.inMountain,true);
-  assert.equal(mountainRequests.length,5);
+  assert.equal(mountainRequests.length,6);
   await run('A prova não interfere na missão dos barcos',()=>{
     const g=window.__brumariaQAGame;
     g.toggleCaveTrial();
@@ -218,12 +218,26 @@ try{
   });
   assert.equal(crossing.paths.length,6);
 
+  await run('Oclusão do relevo e setores do pinhal sem alterar a frota',()=>{
+    const g=window.__brumariaQAGame,m=g.mountain,w=m.wildlife,cam=g.camera.clone();
+    const before=m.boats.map(b=>b.visible);
+    cam.position.set(917,22,57);cam.lookAt(1030,22,57);
+    w.updateVisibility(cam);
+    const low=w.trees.count,hidden=w.ships.filter(s=>!s.parent.visible).length;
+    if(!hidden||!low||low>=w.forest.total||g.islandSignals.visible)throw Error('Sem descarte junto ao paredão');
+    cam.position.set(1042,470,3);cam.lookAt(1042,0,3);
+    w.updateVisibility(cam);
+    if(w.trees.count!==w.forest.total||w.ships.some(s=>!s.parent.visible)||
+        m.boats.some((b,i)=>b.visible!==before[i]))throw Error('A vista aérea perdeu navios ou árvores');
+    w.updateVisibility(g.camera);
+    return {low,hidden,total:w.forest.total};
+  });
   const survey=await run('Bandos, pinhais e descobertas nos ninhos',()=>{
     const g=window.__brumariaQAGame,d=g.dragon,w=g.mountain.wildlife;
     const start=d.group.position.clone(),yaw=d.yaw,speed=d.speed,points=g.progression.points;
-    if(!w.trees.isInstancedMesh||w.trees.count<500||w.groups.flat().length!==6)
+    if(!w.trees.isInstancedMesh||w.forest.total<500||w.forest.total!==w.trees.instanceMatrix.count||w.groups.flat().length!==6)
       throw Error('Pinhal ou bandos incompletos');
-    if(g.mountain.obstacles.filter(o=>o.type==='tree').length!==w.trees.count)
+    if(g.mountain.obstacles.filter(o=>o.type==='tree').length!==w.forest.total)
       throw Error('Colisores dos pinheiros ausentes');
     d.airborne=true;d.speed=17;
     for(let i=0;i<2;i++)for(let step=0;step<43;step++){
@@ -238,7 +252,7 @@ try{
     if(w.nests.some(n=>n.signal.visible)||g.progression.points!==points+4||g.expedition.phase!=='boats')
       throw Error('Descobertas ou recompensa dos ninhos incorretas');
     d.group.position.copy(start);d.yaw=yaw;d.speed=speed;
-    return {trees:w.trees.count,earned:g.progression.points-points,...g.survey.snapshot()};
+    return {trees:w.forest.total,earned:g.progression.points-points,...g.survey.snapshot()};
   });
   assert.deepEqual(survey.nests,[true,true,true]);
   assert.deepEqual(survey.flocks,[true,true]);
@@ -398,7 +412,7 @@ try{
     if(!document.querySelector('#map-loading').open||returning!==g.updateExpedition(.05))throw Error('Retorno sem tela ou duplicado');
     await returning;
     if(g.ui.markerTarget||!g.ui.marker.classList.contains('hidden'))throw Error('Marcador ficou no arquipélago');
-    if(g.world.mountainRegion||document.querySelector('#map-loading').open)throw Error('Retorno incompleto');
+    if(!g.islandSignals.visible||g.world.mountainRegion||document.querySelector('#map-loading').open)throw Error('Retorno incompleto');
     if(g.inMountain||g.expedition.phase!=='complete'||g.progression.points!==base+3)
       throw Error('Expedição não finalizou ou premiação inválida');
     g.updateExpedition(.05);

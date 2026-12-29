@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import {TERRAIN_LOD,coastDistance,prioritizeIslandLevels} from './TerrainTextureLOD.js';
+import {TERRAIN_LOD,coastDistance,prioritizeIslandLevels,budgetTerrainLevels} from './TerrainTextureLOD.js';
 
 /** Poly Haven CC0 island terrain: 512px far, 1024px mid, 2048px + normals near.
  * Shared biome textures use one GPU image but independent per-island materials. */
@@ -276,6 +276,7 @@ export class TerrainTextureManager {
     if(!observer||!Number.isFinite(observer.x)||!Number.isFinite(observer.z))return;
     this.focus={x:observer.x,z:observer.z};this.islands=islands;
     const current=prioritizeIslandLevels(observer,islands,this.quality,this.levels);
+    this.budget=budgetTerrainLevels(current,this.quality,this.registrations,TERRAIN_KINDS.length);
     const previous=this.levels;
     const wanted=new Map();
     const now=typeof performance!=='undefined'?performance.now():Date.now();
