@@ -19,6 +19,32 @@ try{
  await page.waitForFunction(()=>Boolean(window.__islandScaleQA),null,{timeout:45000});
  await page.locator('#start-btn').click();
  await page.locator('#start-screen').waitFor({state:'hidden',timeout:90000});
+ const coastView=await page.evaluate(()=>{
+   const game=window.__islandScaleQA,{world,coastalView:view,camera,scene,renderer}=game;
+   const {water}=world,index=water.geometry.index,save=camera.clone();
+   const show=(pos,aim)=>{
+     camera.position.set(...pos);camera.lookAt(...aim);
+     renderer.render(scene,camera);
+     if(view.hidden.length||!water.visible)throw Error('A câmera alterou a visibilidade permanente');
+     return {sectors:view.ocean.active,hidden:view.occluded,version:index.version};
+   };
+   try{
+     const sea=show([0,41,69],[0,18,138]);
+     const triangles=water.geometry.drawRange.count/3;
+     const repeat=show([0,41,69],[0,18,138]);
+     if(!triangles||triangles>=view.ocean.total||repeat.version!==sea.version)
+       throw Error('Orçamento do oceano ou reenvio com câmera parada');
+     const village=show([0,12,-128],[0,18,0]);
+     if(!village.hidden)throw Error('Relevo não encobriu a costa oposta');
+     const sky=show([0,22,100],[0,120,80]);
+     if(sky.sectors||show([0,41,69],[0,18,138]).sectors!==sea.sectors||water.geometry.index!==index)
+       throw Error('Falha ao recuperar o horizonte');
+     return {triangles,hidden:village.hidden};
+   }finally{
+     camera.copy(save);renderer.render(scene,camera);
+   }
+ });
+ console.log('COASTAL_VIEW_PASS',coastView);
  const result=await page.evaluate(async()=>{
   const game=window.__islandScaleQA;
   const {ISLANDS}=await import('./src/world/config.js');

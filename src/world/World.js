@@ -144,6 +144,9 @@ export class World {
     for (const island of ISLANDS) this.buildIsland(island);
     this.flushFoliage();
     this.buildCoastalDetails(); this.buildWildGrass(); this.buildWildflowers(); this.buildBiomeAccents(); this.buildVillage(); this.buildVillageProps();
+    // Combine only rigid props. Lamps retain their night controls and all
+    // original crate and post colliders remain in the obstacle grid.
+    batchRigidMeshes(this.refugeProps,{preserve:this.villageLamps});
     this.market=buildMarket(this);
     this.buildClouds(); this.buildSeabirds(); this.buildPollen();
     this.buildCoastRocks(); this.buildPier();
@@ -829,6 +832,13 @@ export class World {
     // Retain shared scenery, but suspend island builds and texture prefetch in the mountains.
     const streamIslands=this.visualStreamingEnabled&&!this.mountainRegion;
     if(streamIslands)this.detailStream.step(1);
+    // All docks and sailing routes are outside visible range across the
+    // passage. Sync with absolute time before drawing the first return frame.
+    const away=!!this.mountainRegion;
+    if(away!==this.harbor.away){
+      this.harbor.away=away;
+      updateHarbor(this.harbor,this.elapsed,observer);
+    }
     // Never hide the torch light itself: keep the shader light count stable.
     const near=!this.mountainRegion&&Math.hypot(observer.x,observer.z)<(this.refugeProps.visible?440:410);
     this.refugeProps.visible=near;
@@ -948,6 +958,9 @@ export class World {
     const max=natureBudget(this.detailTier).birds;
     for(const bird of this.birds){
       if(visible>=max)break;
+      // Reject the whole orbit before evaluating the flight animation.
+      if(observer&&(Math.abs(observer.x-bird.centerX)>394.5+bird.radius||
+          Math.abs(observer.z-bird.centerZ)>393+bird.depth))continue;
       const pose=birdFlightPose(bird,time);
       if(observer&&Math.hypot(pose.x-observer.x,pose.z-observer.z)>390)continue;
       dummy.position.set(pose.x,pose.y,pose.z);
@@ -958,6 +971,7 @@ export class World {
       visible++;
     }
     this.birdMesh.count=visible;
+    if(!visible)return;
     this.birdMesh.instanceMatrix.needsUpdate=true;
     if(this.birdMesh.instanceColor)this.birdMesh.instanceColor.needsUpdate=true;
   }
@@ -1001,6 +1015,7 @@ export class World {
       this.pollenMesh.setColorAt(count,p.tint);count++;
     }
     this.pollenMesh.count=count;
+    if(!count)return;
     this.pollenMesh.instanceMatrix.needsUpdate=true;
     if(this.pollenMesh.instanceColor)this.pollenMesh.instanceColor.needsUpdate=true;
   }
@@ -1009,7 +1024,7 @@ export class World {
     // Two directional wave frequencies encoded in one tiled bump/albedo map.
     // Color responds to the existing sun/weather rather than adding costly reflections.
     this.tide.value=time;
-    updateHarbor(this.harbor,time,this.natureFocus);
+    if(!this.mountainRegion)updateHarbor(this.harbor,time,this.natureFocus);
     updateSeaFalls(this.seaFalls,time,this.natureFocus);
     this.waterTexture.offset.x=(time*.005)%1;this.waterTexture.offset.y=(time*.0027)%1;
     const seaLight=THREE.MathUtils.clamp(this.sun.intensity/2.65,.22,1.15);
@@ -1018,12 +1033,12 @@ export class World {
     this.water.material.bumpScale=.105+Math.sin(time*.35)*.022;
     if(this.scene.fog?.color)this.waterSkyTint.value.copy(this.scene.fog.color);
     updateSurf(this.coastByIsland,this.coastFade,time);
-    if(this.fire)this.fire.scale.y=1+Math.sin(time*9)*.16;
+    if(this.fire?.visible)this.fire.scale.y=1+Math.sin(time*9)*.16;
     // Detalhes acompanham as casas quando elas viram impostor ao longe.
     if(this.market)this.market.visible=!this.natureFocus||Math.hypot(this.natureFocus.x,this.natureFocus.z)<190;
     if(this.cabinDetail&&this.villageCabins[0])this.cabinDetail.visible=this.villageCabins[0].visible;
     // Barcos balançam de leve: duas rotações por quadro, sem alocação.
-    if(this.pierBoats)for(let i=0;i<this.pierBoats.length;i++){const boat=this.pierBoats[i];boat.rotation.z=Math.sin(time*.9+i*2.1)*.07;boat.rotation.x=Math.sin(time*.7+i)*.035;}
+    if(this.refugeProps.visible&&this.pierBoats)for(let i=0;i<this.pierBoats.length;i++){const boat=this.pierBoats[i];boat.rotation.z=Math.sin(time*.9+i*2.1)*.07;boat.rotation.x=Math.sin(time*.7+i)*.035;}
     // v1.7.2: V cresce morro abaixo; deslocar no sentido negativo faz a água
     // descer (antes ela subia a encosta).
     if(this.cascadeTexture)this.cascadeTexture.offset.y=1-(time*.42)%1;

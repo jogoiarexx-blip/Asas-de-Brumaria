@@ -1,3 +1,4 @@
+import {CoastalView} from '../world/CoastalView.js';
 import {cupLock,medal,raceTime} from '../systems/TrainingConfig.js';
 import {FlightTrails} from '../world/FlightTrails.js';
 import {CoastalLife} from './CoastalLife.js';
@@ -127,6 +128,13 @@ export class Game {
     this.applySceneQuality();
     this.contracts=new VillageContracts(this.savedData?.contracts,this.dayNight.state.day);
     this.villagers=new VillageNPCs(this.scene,this.world);
+    this.coastalView=new CoastalView(THREE,this.world,this.villagers);
+    // Three updates the camera matrices before this hook, including in
+    // photo mode. Restore visibility before the next simulation tick.
+    this.scene.onBeforeRender=(renderer,scene,camera)=>{
+      if(camera===this.camera)this.coastalView.begin(camera,this.world,this.graphics.shadowsActive);
+    };
+    this.scene.onAfterRender=()=>this.coastalView.end();
     this.paused=false;this.initPauseControls();
     this.music=new MusicSystem(this.audio);this.combatHeat=0;
     this.villagers.prewarm=root=>prewarmObject(this.renderer,root,{camera:this.camera,scene:this.scene});
@@ -307,6 +315,9 @@ export class Game {
     document.getElementById('performance-panel').textContent+=
       '\nLOD · '+saved.toLocaleString('pt-BR')+' triângulos poupados nos modelos'+
       (wildlife?'\nPINHAL · '+wildlife.trees.count+'/'+wildlife.forest.total+' árvores · '+wildlife.occluded+' grupos atrás do relevo':'');
+    const {ocean,occluded}=this.coastalView;
+    document.getElementById('performance-panel').textContent+=
+      '\nMAR · '+ocean.active+'/'+ocean.tiles.length+' setores'+(wildlife?'':' · VILA · '+occluded+' grupos ocultos');
     const maps=this.world.terrainTextures.budget;
     if(maps)document.getElementById('performance-panel').textContent+=
       '\nTERRENO · previsão '+Math.ceil(maps.planned)+'/'+maps.limit+' MiB';
@@ -1454,7 +1465,7 @@ export class Game {
       if(this.input.consume('l'))this.cycleMountainRoute();
       this.elapsed+=dt;
       this.world.update(dt,this.elapsed);
-      if(!this.inMountain)this.landmarks.update(this.elapsed,this.discovery);
+      if(!this.inMountain)this.landmarks.update(this.elapsed,this.discovery,this.camera.position);
       const focus=this.dragon.riding?this.dragon.group.position:this.hero.group.position;
       this.dayNight.update(dt,focus);
       if(this.contracts.syncDay(this.dayNight.state.day)){
