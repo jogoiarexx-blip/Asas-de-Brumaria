@@ -85,6 +85,44 @@ try{
   });
   assert.equal(targets.stage,4);
 
+  const patrol=await run('Patrulha distante, sombras e aproximação',async()=>{
+    const THREE=await import('three');
+    const {EnemyDragon,updateSentinel,ENEMY_SPAWNS}=await import('./src/entities/EnemyDragon.js');
+    let ticks=0;
+    const enemy=new EnemyDragon(new THREE.Scene(),{heightAt:()=>{ticks++;return 0;}},ENEMY_SPAWNS[0],0);
+    const dragon={group:new THREE.Group(),riding:true,speed:0,forward:()=>new THREE.Vector3(0,0,-1)};
+    const eye=dragon.group.position,forward=dragon.forward();
+    const tick=(offset,tier='balanced')=>{
+      eye.copy(enemy.position);eye.z+=offset;
+      enemy.setDetail(eye,tier,eye,forward);
+      updateSentinel(enemy,1/60,1,dragon,()=>{throw Error('Disparo sem aviso');},tier);
+    };
+    enemy.setActive(true);
+    const wing=enemy.model.wings[0].wing;
+    const initial=wing.rotation.z;
+    for(let i=0;i<120;i++)tick(-300);
+    const hidden=ticks;
+    if(enemy.group.visible)throw Error('Sentinela atrás da câmera');
+    for(let i=0;i<120;i++)tick(300);
+    if(!enemy.proxy.visible||wing.rotation.z!==initial)throw Error('Animação da malha oculta');
+    const visible=ticks-hidden;
+    const count=()=>{
+      let n=0;
+      enemy.model.root.traverse(o=>{if(o.isMesh&&o.castShadow)n++;});
+      return n;
+    };
+    const balanced=count();
+    tick(110);
+    if(enemy.state!=='chase'||!enemy.model.root.visible||wing.rotation.z===initial)
+      throw Error('Combate ou animação não retomou imediatamente');
+    tick(110,'quality');
+    const quality=count();
+    if(!balanced||quality<=balanced)throw Error('Sombras detalhadas não foram restauradas');
+    return {hidden,visible,balanced,quality};
+  });
+  assert.equal(patrol.hidden,10);
+  assert.equal(patrol.visible,15);
+
   const warnings=await run('Mira fixa, interrupção e perfis de combate',async()=>{
     const THREE=await import('three');
     const {EnemyDragon,ENEMY_SPAWNS}=await import('./src/entities/EnemyDragon.js');

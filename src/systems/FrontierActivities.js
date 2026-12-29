@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import {EnemyDragon} from '../entities/EnemyDragon.js';
+import {EnemyDragon,updateSentinel} from '../entities/EnemyDragon.js';
 import {segmentSphereHit} from './combatMath.js';
 import {FRONTIER_ZONES,markerId,normalizeFrontier,frontierVisible,frontierClaimable,nearestFrontierObjective} from './FrontierRules.js';
 
@@ -116,7 +116,7 @@ export class FrontierActivities {
       if(guardian){
         const active=close&&dangerEnabled&&dragon.riding&&!this.defeated.has(zone.id);
         guardian.setActive(active);
-        if(active)guardian.update(Math.min(Math.max(dt,0),.06),time,dragon,onShot);
+        if(active)updateSentinel(guardian,Math.min(Math.max(dt,0),.06),time,dragon,onShot,this.detailTier);
       }
     }
     return events;
@@ -135,6 +135,7 @@ export class FrontierActivities {
     return hits;
   }
   setDetail(observer,tier,camera,forward){
+    this.detailTier=tier;
     for(const guardian of this.guardians.values())
       if(guardian.active)guardian.setDetail(observer,tier,camera,forward);
   }

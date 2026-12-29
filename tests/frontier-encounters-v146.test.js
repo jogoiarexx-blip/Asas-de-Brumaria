@@ -57,7 +57,7 @@ test('frontier actors are GPU-instanced, lazy, pooled, with isolated original ca
  assert.match(implementation,/new THREE\.InstancedMesh\(ringGeometry/);
  assert.match(implementation,/ensureGuardian\(zone\)/);
  assert.match(implementation,/new EnemyDragon\(/);
- assert.match(implementation,/if\(active\)guardian\.update\(/);
+ assert.match(implementation,/if\(active\)updateSentinel\(guardian,/);
  assert.match(implementation,/guardian\.setActive\(active\)/);
  assert.match(game,/this\.frontier\.update\(/);
  assert.match(game,/this\.frontier\.hitGuardian\(/);

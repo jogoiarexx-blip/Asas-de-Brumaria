@@ -34,7 +34,7 @@ test('v1.7.2: dragões selvagens e inimigos usam a membrana nova e mantêm as ju
   assert.match(wild,/wings\.push\(\{joint,side\}\)/);
   assert.match(enemy,/pushScallopedFan\(\[\],mirrored\[0\],mirrored\.slice\(1\),depth\)/);
   assert.match(enemy,/wings\.push\(\{wing,elbow,side\}\)/);
-  assert.match(enemy,/return \{root,head,wings,tail,eye\}/);
+  assert.match(enemy,/return \{root,head,wings,tail,eye,fineShadows\}/);
 });
 
 test('v1.7.2: casas detalhadas compartilham materiais, fundem peças e não mudam a colisão',()=>{

@@ -45,11 +45,11 @@ export function actorVisualLevel(observer,actor,camera,forward,tier,kind='wild')
 }
 /** Throttle only far-away enemy patrol logic. Within 190m all updates are
  * immediate: this includes the full 153m chase and projectile danger range. */
-export function enemySimulationStep(distance,carry=0,dt=0,tier='balanced'){
+export function enemySimulationStep(distance,carry=0,dt=0,tier='balanced',hidden=false){
   const delta=Math.max(0,Number.isFinite(dt)?dt:0);
   const accumulated=Math.max(0,Number.isFinite(carry)?carry:0)+delta;
   const far=Number.isFinite(distance)&&distance>190&&tier!=='quality';
-  const interval=tier==='economy'?.20:.12;
-  if(far&&accumulated<interval)return {run:false,dt:0,carry:accumulated};
+  const interval=(hidden||tier==='economy')?.20:.12;
+  if(far&&accumulated+1e-9<interval)return {run:false,dt:0,carry:accumulated};
   return {run:true,dt:Math.min(accumulated,.25),carry:0};
 }

@@ -356,6 +356,13 @@ export class World {
       this.scene.add(flowers);this.flowersByIsland.set(island.name,flowers);
     }
   }
+  createLantern(radius){
+    this.lampGeometry??=new THREE.OctahedronGeometry(1);
+    this.lampMaterial??=new THREE.MeshStandardMaterial({color:0xffce78,emissive:0xff9e42,emissiveIntensity:.9});
+    const lamp=new THREE.Mesh(this.lampGeometry,this.lampMaterial);
+    lamp.scale.setScalar(radius);
+    return lamp;
+  }
   buildVillageProps() {
     const timber=new THREE.MeshStandardMaterial({color:0x826248,roughness:.95});
     const gold=new THREE.MeshStandardMaterial({color:0xe2b86e,roughness:.55,metalness:.18});
@@ -375,7 +382,7 @@ export class World {
       const y=this.heightAt(x,z);
       const post=new THREE.Mesh(new THREE.CylinderGeometry(.13,.18,3.4,6),timber);
       post.position.set(x,y+1.7,z);post.castShadow=true;this.refugeProps.add(post);
-      const lamp=new THREE.Mesh(new THREE.OctahedronGeometry(.46),new THREE.MeshStandardMaterial({color:0xffce78,emissive:0xff9e42,emissiveIntensity:.9}));
+      const lamp=this.createLantern(.46);
       lamp.position.set(x,y+3.43,z);this.refugeProps.add(lamp);
       (this.villageLamps??=[]).push(lamp);
       this.addObstacle(x,y,z,.33,3.55,'post');
@@ -436,8 +443,23 @@ export class World {
   buildLanternGlow(){
     const lamps=this.villageLamps??[];
     if(!lamps.length)return;
-    const points=[],world=new THREE.Vector3();
-    for(const lamp of lamps){lamp.getWorldPosition(world);points.push(world.x,world.y,world.z);}
+    // Bake the pier transform before detaching the static source objects.
+    // They keep their names and world coordinates for navigation and QA.
+    const points=[];
+    for(const lamp of lamps){
+      lamp.updateWorldMatrix(true,false);
+      lamp.removeFromParent();
+      lamp.matrixWorld.decompose(lamp.position,lamp.quaternion,lamp.scale);
+      lamp.updateMatrixWorld(true);
+      points.push(lamp.position.x,lamp.position.y,lamp.position.z);
+    }
+    this.lampBatch=new THREE.InstancedMesh(this.lampGeometry,this.lampMaterial,lamps.length);
+    this.lampBatch.name='LANTERNAS';
+    this.lampBatch.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.lampBatch.count=0;
+    // CoastalView checks each lamp against the final camera before drawing.
+    this.lampBatch.frustumCulled=false;
+    this.scene.add(this.lampBatch);
     const geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.Float32BufferAttribute(points,3));
     const canvas=document.createElement('canvas');canvas.width=canvas.height=64;
     const ctx=canvas.getContext('2d'),g=ctx.createRadialGradient(32,32,0,32,32,32);
@@ -446,7 +468,7 @@ export class World {
     const sprite=new THREE.CanvasTexture(canvas);sprite.colorSpace=THREE.SRGBColorSpace;
     this.lanternGlow=new THREE.Points(geometry,new THREE.PointsMaterial({map:sprite,size:9,sizeAttenuation:true,
       transparent:true,opacity:0,depthWrite:false,blending:THREE.AdditiveBlending,fog:true}));
-    this.lanternGlow.name='BRILHO_LANTERNAS';this.lanternGlow.frustumCulled=false;this.scene.add(this.lanternGlow);
+    this.lanternGlow.name='BRILHO_LANTERNAS';geometry.computeBoundingSphere();geometry.boundingSphere.radius+=6;this.scene.add(this.lanternGlow);
     this.setNightGlow(0);
   }
   /** `night` em 0..1 (mesma medida das estrelas). */
@@ -454,9 +476,12 @@ export class World {
     const n=THREE.MathUtils.clamp(night,0,1);
     if(n===this._nightGlow)return;
     this._nightGlow=n;
-    for(const lamp of this.villageLamps??[])lamp.material.emissiveIntensity=.55+n*2.4;
+    if(this.lampMaterial)this.lampMaterial.emissiveIntensity=.55+n*2.4;
     if(this.windowMaterial)this.windowMaterial.emissiveIntensity=n*1.9;
-    if(this.lanternGlow)this.lanternGlow.material.opacity=n*.85;
+    if(this.lanternGlow){
+      this.lanternGlow.material.opacity=n*.85;
+      this.lanternGlow.visible=n>0&&this.refugeProps.visible;
+    }
   }
   // Batch static vegetation into five draw groups instead of thousands of scene meshes.
   // The collision volumes remain identical to the procedural v0.7 terrain.
@@ -736,7 +761,7 @@ export class World {
     add(new THREE.BoxGeometry(.14,.14,length),dark,-1.55,.75,length/2);
     for(let z=1;z<length;z+=3.9)add(new THREE.BoxGeometry(.14,.85,.14),dark,-1.55,.4,z);
     const lampPost=add(new THREE.CylinderGeometry(.09,.12,2.6,6),dark,1.45,1.3,length-.8);lampPost.castShadow=true;
-    const lamp=new THREE.Mesh(new THREE.OctahedronGeometry(.34),new THREE.MeshStandardMaterial({color:0xffce78,emissive:0xff9e42,emissiveIntensity:.9}));
+    const lamp=this.createLantern(.34);
     lamp.position.set(1.45,2.75,length-.8);group.add(lamp);
     const hullGeometry=new THREE.SphereGeometry(1,8,5,0,Math.PI*2,Math.PI/2,Math.PI/2);
     for(const [bx,bz,yaw] of [[3.4,length*.55,.25],[-3.6,length*.82,-.4]]){
@@ -842,7 +867,7 @@ export class World {
     // Never hide the torch light itself: keep the shader light count stable.
     const near=!this.mountainRegion&&Math.hypot(observer.x,observer.z)<(this.refugeProps.visible?440:410);
     this.refugeProps.visible=near;
-    this.lanternGlow.visible=near;
+    this.lanternGlow.visible=near&&this._nightGlow>0;
     this.fire.visible=near;
     this.fireRing.visible=near;
     // Fade newly streamed coast geometry on its own material: no extra draw calls,

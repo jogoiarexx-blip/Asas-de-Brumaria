@@ -94,9 +94,12 @@ export class CoastalView {
       const box=new THREE.Box3(new THREE.Vector3(-2.92,.18,-2.42),new THREE.Vector3(2.92,4.52,2.42));
       return {house,box:box.applyMatrix4(house.matrixWorld)};
     });
+    this.lamps=world.villageLamps.map(lamp=>({
+      matrix:lamp.matrixWorld,box:new THREE.Box3().setFromObject(lamp).expandByScalar(.12),active:false
+    }));
     this.fixed=[];
     for(const object of [...world.refugeProps.children,world.market,world.harbor.quay,
-        world.cabinDetail,...world.villageCabins,...world.villageLamps]){
+        world.cabinDetail,...world.villageCabins]){
       if(this.fixed.some(t=>t.object===object))continue;
       let casts=false;
       object.traverse(o=>{if(o.castShadow)casts=true;});
@@ -113,6 +116,24 @@ export class CoastalView {
     if(!this.frustum.intersectsBox(box))return false;
     for(const w of this.walls)if(w.house.visible&&behindCabin(eye,box,w.box))return true;
     return this.ridge.hides(eye,box);
+  }
+
+  selectLamps(batch,eye,near,occlusion){
+    let changed=false;
+    for(const entry of this.lamps){
+      let active=near&&this.frustum.intersectsBox(entry.box);
+      if(active&&occlusion&&this.blocked(eye,entry.box)){
+        active=false;this.occluded++;
+      }
+      if(active!==entry.active){entry.active=active;changed=true;}
+    }
+    if(changed){
+      let count=0;
+      for(const entry of this.lamps)if(entry.active)batch.setMatrixAt(count++,entry.matrix);
+      batch.count=count;
+      if(count)batch.instanceMatrix.needsUpdate=true;
+    }
+    batch.visible=batch.count>0;
   }
 
   hide(object){
@@ -134,7 +155,9 @@ export class CoastalView {
       this.ocean.update(this.frustum);
     }
     if(this.ocean.active===0)this.hide(world.water);
-    if(world.mountainRegion||eye.y>90||Math.abs(eye.x)>500||Math.abs(eye.z)>560)return;
+    const occlusion=!world.mountainRegion&&eye.y<=90&&Math.abs(eye.x)<=500&&Math.abs(eye.z)<=560;
+    this.selectLamps(world.lampBatch,eye,world.refugeProps.visible&&!world.mountainRegion,occlusion);
+    if(!occlusion)return;
     for(const {object,box,casts} of this.fixed){
       if(!object.visible||casts&&shadows||!this.blocked(eye,box))continue;
       this.hide(object);this.occluded++;

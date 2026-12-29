@@ -86,7 +86,17 @@ function enemyModel(color,accent,index) {
   let merged=0;
   for(const pivot of [root,head,...wings.map(w=>w.elbow)])merged+=batchRigidMeshes(pivot).removed;
   root.userData.rigidBatchedParts=merged;
-  return {root,head,wings,tail,eye};
+  // At 280 m / 512 texels, tiny details are smaller than a shadow texel.
+  // Keep the body, head, both articulated membranes and tail casting.
+  const fineShadows=[];
+  root.traverse(m=>{
+    if(!m.castShadow||!m.isMesh)return;
+    if(m.material===main&&(m.parent===root||m.parent===head||tail.includes(m.parent)))return;
+    if(m.material===wingSkin&&wings.some(w=>m.parent===w.wing||m.parent===w.elbow))return;
+    if(m.parent===tail[3]&&m.material===dark)return;
+    fineShadows.push(m);
+  });
+  return {root,head,wings,tail,eye,fineShadows};
 }
 export const ENEMY_SPAWNS=[
   {x:-67,y:39,z:-177,color:0x774e6d,accent:0xb35c8e},
@@ -109,10 +119,15 @@ export class EnemyDragon {
     this.yaw=index*2.0;this.group.rotation.y=this.yaw;
     this.speed=16;this.health=3;this.maxHealth=3;this.alive=true;this.active=false;
     this.state='patrol';this.phase=index*2.3;this.fireCooldown=2+index*.55;
-    this.hurtPulse=0;this.evadeTime=0;this.tactic='patrol';this.decisionTimer=0;this.visualClock=0;this.visualLevel='full';this.simulationCarry=0;
+    this.hurtPulse=0;this.evadeTime=0;this.tactic='patrol';this.decisionTimer=0;this.visualLevel='full';this.simulationCarry=0;
   }
-  setActive(value){if(!value)this.aimTime=0;this.active=value;this.group.visible=value&&this.alive&&this.visualLevel!=='hidden';}
+  setActive(value){if(!value){this.aimTime=0;this.simulationCarry=0;}this.active=value;this.group.visible=value&&this.alive&&this.visualLevel!=='hidden';}
   setDetail(observer,tier,camera,forward){
+    const detailed=tier==='quality';
+    if(this.detailedShadows!==detailed){
+      for(const part of this.model.fineShadows)part.castShadow=detailed;
+      this.detailedShadows=detailed;
+    }
     this.visualLevel=actorVisualLevel(observer,this.group.position,camera,forward,tier,'enemy');
     const visibility=dragonMeshVisibility(this.visualLevel);
     this.model.root.visible=visibility.high;
@@ -168,24 +183,21 @@ export class EnemyDragon {
       this.scratchPredicted.copy(p).addScaledVector(player.forward(),player.speed*lead);
       this.scratchPredicted.y+=.4;
     }
-    // AI, cooldowns, movement and fire remain active at full frequency.
-    // Only transforms of the decorative rig are rate-limited at a distance.
-    this.visualClock+=dt;
-    if(shouldAnimateActor(this.visualLevel,this.visualClock)){
-    this.visualClock=0;
-    const {root,wings,head,tail,eye}=this.model;
-    const charging=this.aimTime>0;
-    eye.emissiveIntensity=charging?1.4+Math.sin(time*25)*.38:.45+this.hurtPulse*1.45;
-    root.rotation.z=THREE.MathUtils.damp(root.rotation.z,-shortestAngle(intendedYaw-this.yaw)*.20,2.8,dt);
-    root.rotation.x=Math.sin(time*2+this.phase)*.04-this.hurtPulse*.28;
-    root.position.y=Math.sin(time*5+this.phase)*.15;
-    root.scale.setScalar(1+this.hurtPulse*.23);
-    wings.forEach(({wing,elbow,side})=>{
-      wing.rotation.z=side*(.15+Math.sin(time*7.1+this.phase)*.38);
-      elbow.rotation.z=side*(-.12+Math.sin(time*7.1+this.phase-.7)*.18);
-    });
-    tail.forEach((joint,i)=>joint.rotation.y=Math.sin(time*3-this.phase-i*.6)*(.11+i*.025));
-    head.rotation.x=Math.sin(time*3.5+this.phase)*.06+(charging?.24*this.aimTime/this.style.windup:0);
+    // The low-detail proxy has no joints. Never animate the hidden rig.
+    if(this.model.root.visible&&shouldAnimateActor(this.visualLevel,dt)){
+      const {root,wings,head,tail,eye}=this.model;
+      const charging=this.aimTime>0;
+      eye.emissiveIntensity=charging?1.4+Math.sin(time*25)*.38:.45+this.hurtPulse*1.45;
+      root.rotation.z=THREE.MathUtils.damp(root.rotation.z,-shortestAngle(intendedYaw-this.yaw)*.20,2.8,dt);
+      root.rotation.x=Math.sin(time*2+this.phase)*.04-this.hurtPulse*.28;
+      root.position.y=Math.sin(time*5+this.phase)*.15;
+      root.scale.setScalar(1+this.hurtPulse*.23);
+      wings.forEach(({wing,elbow,side})=>{
+        wing.rotation.z=side*(.15+Math.sin(time*7.1+this.phase)*.38);
+        elbow.rotation.z=side*(-.12+Math.sin(time*7.1+this.phase-.7)*.18);
+      });
+      tail.forEach((joint,i)=>joint.rotation.y=Math.sin(time*3-this.phase-i*.6)*(.11+i*.025));
+      head.rotation.x=Math.sin(time*3.5+this.phase)*.06+(charging?.24*this.aimTime/this.style.windup:0);
     }
     if(this.aimTime>=this.style.windup){
       this.aimTime=0;this.fireCooldown=2.7+this.index*.38-this.style.windup;
@@ -197,6 +209,16 @@ export class EnemyDragon {
     }
   }
 }
+// Squadrons and island guardians use the same patrol clock. Distance is
+// checked every frame so crossing the safe perimeter immediately wakes AI.
+export function updateSentinel(enemy,dt,time,dragon,onShot,tier='balanced'){
+  if(!enemy.active||!enemy.alive)return;
+  const distance=enemy.position.distanceTo(dragon.group.position);
+  const step=enemySimulationStep(distance,enemy.simulationCarry,dt,tier,enemy.visualLevel==='hidden');
+  enemy.simulationCarry=step.carry;
+  if(step.run)enemy.update(step.dt,time,dragon,onShot);
+}
+
 export class EnemySquad {
   constructor(scene,world){
     this.enemies=ENEMY_SPAWNS.map((data,i)=>new EnemyDragon(scene,world,data,i));
@@ -211,17 +233,11 @@ export class EnemySquad {
   }
   setDetail(observer,tier,camera,forward){
     this.detailTier=tier;
-    for(const enemy of this.enemies)enemy.setDetail(observer,tier,camera,forward);
+    for(const enemy of this.enemies)
+      if(enemy.active&&enemy.alive)enemy.setDetail(observer,tier,camera,forward);
   }
   update(dt,time,dragon,onShot){
     if(!this.active)return;
-    const tier=this.detailTier??'balanced';
-    for(const enemy of this.enemies){
-      if(!enemy.alive)continue;
-      const distance=enemy.position.distanceTo(dragon.group.position);
-      const step=enemySimulationStep(distance,enemy.simulationCarry,dt,tier);
-      enemy.simulationCarry=step.carry;
-      if(step.run)enemy.update(step.dt,time,dragon,onShot);
-    }
+    for(const enemy of this.enemies)updateSentinel(enemy,dt,time,dragon,onShot,this.detailTier);
   }
 }

@@ -89,8 +89,8 @@ export function buildHarbor(world){
     piece(beam,u,2.5,v,.24,4,.24);
     piece(beam,u,5,v,.86,.15,.86);
     const p=portPoint(u,v);
-    const lamp=new THREE.Mesh(world.pierLamp.geometry,world.pierLamp.material);
-    lamp.scale.setScalar(1.6);lamp.position.set(p.x,4.48,p.z);world.scene.add(lamp);world.villageLamps.push(lamp);
+    const lamp=world.createLantern(.34*1.6);
+    lamp.position.set(p.x,4.48,p.z);world.scene.add(lamp);world.villageLamps.push(lamp);
     fixed(u,v,.3,.3,4.5,'harbor-lantern');
   }
   for(let v=25;v<84;v+=1.4){
