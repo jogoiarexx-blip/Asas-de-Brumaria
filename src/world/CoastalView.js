@@ -85,7 +85,7 @@ export class CoastalView {
     this.bounds=new THREE.Box3();
     this.hidden=[];
     this.occluded=0;
-    this.valid=false;
+    this.valid=false;this.viewRevision=0;
     this.projection=new THREE.Matrix4();this.view=new THREE.Matrix4();
     // The island index includes all three LODs. The minimum over them
     // remains conservative when the coast changes level.
@@ -154,9 +154,10 @@ export class CoastalView {
     if(!this.valid||!this.projection.equals(projection)||!this.view.equals(view)){
       this.projection.copy(projection);this.view.copy(view);this.valid=true;
       this.frustum.setFromProjectionMatrix(matrix.multiplyMatrices(projection,view));
+      this.viewRevision++;
       this.ocean.update(this.frustum);
     }
-    this.nature.begin(world,this.frustum);
+    this.nature.begin(world,this.frustum,this.viewRevision);
     if(this.ocean.active===0)this.hide(world.water);
     const occlusion=!world.mountainRegion&&eye.y<=90&&Math.abs(eye.x)<=500&&Math.abs(eye.z)<=560;
     this.selectLamps(world.lampBatch,eye,world.refugeProps.visible&&!world.mountainRegion,occlusion);

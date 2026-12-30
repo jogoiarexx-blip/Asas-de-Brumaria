@@ -1,3 +1,9 @@
+## CP46 — Visibilidade durante o voo
+
+- Com a câmera parada, o jogo reutiliza a seleção de nuvens, aves, pólen, grama e flores enquanto o lote permanece igual. Mudanças de posição, cor, quantidade ou projeção renovam a seleção.
+- Durante o voo, o filtro testa primeiro o lado da câmera que ocultou cada objeto no quadro anterior. Ao virar, o jogo verifica o enquadramento atual antes de voltar a desenhar o objeto.
+- F3 indica quantas instâncias aproveitaram o resultado anterior, incluindo as que continuam fora de quadro.
+
 ## CP45 — Natureza no campo de visão
 
 - Nuvens, aves marinhas, pólen, grama e flores passam por uma seleção individual antes do desenho. O filtro considera o balanço da vegetação e o movimento das asas.
