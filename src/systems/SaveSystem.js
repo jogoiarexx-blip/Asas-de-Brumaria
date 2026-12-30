@@ -44,7 +44,7 @@ export function normalizeSave(payload){
     dayNight:normalizeDayCycle(payload.dayNight),
     wildBonds:normalizeWildBonds(payload.wildBonds),
     expedition:normalizeExpedition(payload.expedition),
-    survey:readSurvey(payload.survey),
+    aurora:bools(payload.aurora,3),survey:readSurvey(payload.survey),
     frontier:normalizeFrontier(payload.frontier),
     islandActivities:{completed:bools(payload.islandActivities?.completed,LANDMARKS.length)},
     grottoes:readGrottoes(payload.grottoes),

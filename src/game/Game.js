@@ -1,3 +1,5 @@
+import {AURORA_GATE,AURORA_HOME,AURORA_START,AURORA_EXIT,atGate,readAurora} from '../systems/AuroraRoute.js';
+import {buildHighlands} from '../world/Highlands.js';
 import {CoastalView} from '../world/CoastalView.js';
 import {cupLock,medal,raceTime} from '../systems/TrainingConfig.js';
 import {FlightTrails} from '../world/FlightTrails.js';
@@ -94,6 +96,8 @@ export class Game {
     this.mountain=null;this.inMountain=false;this.routeToPortal=false;
     this.mapTransition=null;this.mapLoading=new MapLoading();
     this.bossAttackState={elapsed:0,warned:false};this.bossAttackCount=0;this.bossWarnedPattern=null;this.bossCounterTime=0;this._bossVolleyVector=new THREE.Vector3();this._bossShotDirection=new THREE.Vector3();this._bossPredicted=new THREE.Vector3();this._groundContactPosition=new THREE.Vector3();this.gateWarned=false;this.gateMustLeave=false;this.mountainRetry=0;
+    this.aurora=null;this.auroraFound=readAurora(this.savedData?.aurora);
+    this.toAurora=false;this.auroraRetry=0;
     this.portal=this.makeMountainPortal();
     this.progression=new Progression(this.savedData?.progression);this.autoSaveTime=0;this.lastSaveOk=null;
     this.world=new World(this.scene,this.renderer);
@@ -154,6 +158,7 @@ export class Game {
       ...this.missions.rings,...this.missions.targets,...this.missions.crystals,
       ...this.missions.hatchlings,this.missions.nest);
     for(const {cores,rings} of this.frontier.markers.values())this.islandSignals.add(cores,rings);
+    buildHighlands(this.world,this.islandSignals,AURORA_GATE);
     this.scene.add(this.islandSignals);
     // Position the refuge beacon just above the actual terrain surface.
     this.missions.nest.position.y=this.world.groundHeightAt(0,0,1.65)+3.2;
@@ -368,7 +373,7 @@ export class Game {
   updateActorDetail(){
     const budget=this.camera.userData.flightBudget??={saved:0};
     budget.saved=0;
-    this.islandSignals.visible=!this.inMountain;
+    this.islandSignals.visible=!this.inMountain&&!this.aurora;
     this.mountain?.wildlife?.updateVisibility(this.camera);
     const observer=this.dragon.riding?this.dragon.group.position:this.hero.group.position;
     const camera=this.camera.position;
@@ -545,12 +550,84 @@ export class Game {
     if(this.stablePreview)void this.speciesModels.preview(this.stablePreview.dragon,id);
     this.saveGame();this.audio.play('mount');this.ui.toast(`${SPECIES[id].name} é agora seu companheiro!`,4);this.ui.renderStable(this);
   }
+  get canVisitAurora(){
+    return !this.inMountain&&!this.aurora&&this.dragon.riding&&!this.training.active&&
+      this.missions.carriedIndex<0&&!this.coast.anchor;
+  }
+  toggleAuroraRoute(){
+    if(this.mapTransition||this.paused||this.benchmark.active)return;
+    if(this.aurora){
+      if(!this.aurora.found.includes(false))return;
+      this.aurora.leaving=!this.aurora.leaving;
+    }
+    else if(this.canVisitAurora){
+      this.routeToPortal=false;this.toAurora=!this.toAurora;
+    }else return;
+    this.ui.uiClock=1;
+  }
+  placeAurora(entering){
+    const d=this.dragon,p=entering?AURORA_START:AURORA_HOME;
+    this.hero.advanceMountMotion(MOUNT_TRANSITION_SECONDS);
+    d.resetFlow();d.verticalVelocity=d.turnAxis=0;d.takeoffTime=2;
+    d.group.position.set(p.x,p.y,p.z);d.airborne=true;d.speed=16;
+    d.yaw=d.group.rotation.y=entering?0:Math.PI;
+    this.cameraOrbit.yaw=d.yaw;this.camera.position.copy(d.group.position);
+    this._camTarget?.copy(d.group.position);
+  }
+  travelAurora(entering,village=false,respawn=false){
+    if(this.mapTransition)return this.mapTransition;
+    if(entering?!this.canVisitAurora:!this.aurora)return;
+    const loading=this.mapLoading,world=this.world;
+    const leave=()=>{
+      this.aurora?.unload();this.aurora=null;this.portal.visible=true;
+      if(village)this.placeInVillage(respawn);
+      else this.placeAurora(false);
+      world.terrainTextures.resumeIslands(this.dragon.group.position,ISLANDS);
+    };
+    this.toAurora=this.routeToPortal=false;this.ui.clearFlightMarker();
+    this.input.down.clear();this.input.clearActions();
+    this.mapTransition=(async()=>{
+      await loading.open(entering?'aurora':false);
+      this.clearProjectiles();this.effects.clear();this.flightTrails.clear();
+      if(entering){
+        world.terrainTextures.suspendIslands();
+        world.detailStream.leaveArchipelago();
+        const retry=this.auroraRetry;
+        const {AuroraRegion}=await (retry?import(`../world/AuroraRegion.js?retry=${retry}`):import('../world/AuroraRegion.js'));
+        loading.step(2,'Erguendo os picos da caldeira…');
+        const zone=this.aurora=new AuroraRegion(this.scene,world,this.auroraFound);
+        zone.root.visible=false;
+        await zone.build(()=>new Promise(resolve=>requestAnimationFrame(resolve)));
+        loading.step(3,'Acendendo os santuários…');
+        await prewarmObject(this.renderer,zone.root,{camera:this.camera,scene:this.scene});
+        zone.root.visible=true;world.mountainRegion=zone;
+        this.portal.visible=false;this.placeAurora(true);
+      }else{
+        loading.step(2,'Deixando a caldeira…');leave();
+        loading.step(3,'Preparando as ilhas…');
+        await world.prepareStartingIsland(this.dragon.group.position);
+      }
+      loading.step(4,'Alinhando a câmera…');
+      world.detailElapsed=Infinity;
+      this.dayNight.update(0,this.dragon.group.position);this.updateCamera(2);
+      this.ui.uiClock=1;this.ui.update(0,this);this.renderWorld(.35);
+      this.saveGame();await loading.finish();
+    })().catch(error=>{
+      console.warn('Passagem da Aurora indisponível',error);
+      this.auroraRetry++;leave();world.detailElapsed=Infinity;this.ui.uiClock=1;
+      this.ui.toast('Passagem interrompida. Você voltou às ilhas.',5);
+    }).finally(()=>{
+      loading.close();this.input.down.clear();this.input.clearActions();
+      this.clock.getDelta();this.mapTransition=null;
+    });
+    return this.mapTransition;
+  }
   get canGuideToPortal(){
-    return !this.inMountain&&this.dragon.riding&&this.missions.stage>=3&&!this.training.active&&!this.coast.anchor;
+    return !this.aurora&&!this.inMountain&&this.dragon.riding&&this.missions.stage>=3&&!this.training.active&&!this.coast.anchor;
   }
   cycleMountainRoute(){
     if(this.mapTransition||this.paused||this.benchmark.active||!this.ui.stable.classList.contains('hidden'))return;
-    if(this.canGuideToPortal)this.routeToPortal=!this.routeToPortal;
+    if(this.canGuideToPortal){this.toAurora=false;this.routeToPortal=!this.routeToPortal;}
     else if(this.inMountain&&!this.mountain.trial.active)
       this.mountain.wildlife.routes.resolve(this.mountain,this.dragon.group.position,true);
     else return;
@@ -594,17 +671,18 @@ export class Game {
   }
   saveGame(manual=false){
     if(!this.started&&!manual)return false;
-    const p=this.dragon.group.position,h=this.coast?.anchor??this.hero._dismountMotion?.end??this.hero.group.position;
+    const p=this.aurora?AURORA_HOME:this.dragon.group.position,h=this.coast?.anchor??this.hero._dismountMotion?.end??this.hero.group.position;
     const payload={version:1,layoutVersion:3,islandLayoutVersion:2,portalVersion:2,savedAt:new Date().toISOString(),mission:this.missions.snapshot(),progression:this.progression.snapshot(),
-      cup:{...this.training.best},frontier:this.frontier.snapshot(),grottoes:[...this.coast.found],
+      aurora:[...this.auroraFound],cup:{...this.training.best},frontier:this.frontier.snapshot(),grottoes:[...this.coast.found],
       contracts:this.contracts.snapshot(),weather:this.weather.snapshot(),dayNight:this.dayNight.snapshot(),discoveries:this.discovery.snapshot(),
       wildBonds:this.wildBonds.snapshot(),expedition:this.expedition.snapshot(),survey:this.survey.snapshot(),islandActivities:this.islandActivities.snapshot(),
-      player:{x:p.x,y:p.y,z:p.z,yaw:this.dragon.yaw,health:this.health,energy:this.dragon.energy,mounted:this.dragon.riding,airborne:this.dragon.airborne,heroX:h.x,heroZ:h.z}};
+      player:{x:p.x,y:p.y,z:p.z,yaw:this.aurora?Math.PI:this.dragon.yaw,health:this.health,energy:this.dragon.energy,mounted:this.dragon.riding,airborne:this.dragon.airborne,heroX:h.x,heroZ:h.z}};
     this.lastSaveOk=this.saveSystem.write(payload);
     if(manual)this.ui.toast(this.lastSaveOk?(this.coast.anchor?'Partida salva. A retomada será no ponto de entrada.':'Partida salva neste navegador.'):'Não foi possível salvar: armazenamento indisponível.');
     return this.lastSaveOk;
   }
   restoreSave(data){
+    this.auroraFound=readAurora(data.aurora);
     this.missions.restore(data.mission);
     this.islandActivities.restore(data.islandActivities);
     this.frontier.restore(data.frontier);
@@ -736,6 +814,8 @@ export class Game {
   }
   switchMap(destination,respawn=false){
     if(this.mapTransition)return this.mapTransition;
+    if(this.aurora)return this.travelAurora(false,destination==='village',respawn);
+    this.toAurora=false;
     const entering=destination==='mountains',loading=this.mapLoading;
     this.input.down.clear();this.input.clearActions();
     this.routeToPortal=false;this.ui.clearFlightMarker();
@@ -745,6 +825,7 @@ export class Game {
       this.effects.clear();this.flightTrails.clear();
       if(entering){
         this.world.terrainTextures.suspendIslands();
+        this.world.detailStream.leaveArchipelago();
         await this.buildMountain();
         this.placeAtPassage(true);
       }else{
@@ -795,6 +876,16 @@ export class Game {
   updateExpedition(dt){
     if(!this.started||this.mapTransition)return this.mapTransition;
     const pos=this.dragon.group.position,riding=this.dragon.riding;
+    if(this.aurora){
+      if(atGate(pos,AURORA_EXIT))return this.travelAurora(false);
+      const shrine=this.aurora.update(this.elapsed,pos);
+      if(shrine){
+        this.progression.grant(1);this.audio.play('complete');
+        this.ui.toast(shrine.name+' aceso! +1 ponto de treino',4);this.saveGame();
+      }
+      return;
+    }
+    if(this.canVisitAurora&&this.dragon.airborne&&atGate(pos,AURORA_GATE))return this.travelAurora(true);
     // Keep the minimap, save and terrain on the same side of the map seam.
     if(riding)pos.x=this.inMountain?Math.max(668,pos.x):Math.min(649,pos.x);
     if(!this.inMountain){
@@ -1322,6 +1413,8 @@ export class Game {
   }
   resetPosition(respawn=false){
     if(this.mapTransition)return this.mapTransition;
+    this.toAurora=false;
+    if(this.aurora)return this.travelAurora(false,true,respawn);
     if(this.inMountain)return this.switchMap('village',respawn);
     this.effects.clear();this.flightTrails.clear();
     this.placeInVillage(respawn);
@@ -1478,12 +1571,14 @@ export class Game {
         else if(this.input.consume('r'))this.resetPosition();
         else{this.coast.visit(dt);return;}
       }
+      if(!this.canVisitAurora)this.toAurora=false;
+      if(this.input.consume('k'))this.toggleAuroraRoute();
       if(this.input.consume('j'))this.toggleCaveTrial();
       if(!this.canGuideToPortal)this.routeToPortal=false;
       if(this.input.consume('l'))this.cycleMountainRoute();
       this.elapsed+=dt;
       this.world.update(dt,this.elapsed);
-      if(!this.inMountain)this.landmarks.update(this.elapsed,this.discovery,this.camera.position);
+      if(!this.inMountain&&!this.aurora)this.landmarks.update(this.elapsed,this.discovery,this.camera.position);
       const focus=this.dragon.riding?this.dragon.group.position:this.hero.group.position;
       this.dayNight.update(dt,focus);
       if(this.contracts.syncDay(this.dayNight.state.day)){
@@ -1493,7 +1588,7 @@ export class Game {
       }
       const weatherChanged=this.weather.update(dt,this.elapsed,focus,this.dayNight.state.phase);
       if(weatherChanged)this.ui.toast(`Clima mudou: ${this.weather.mode.label}`,4);
-      if(this.input.consume('e')){if(this.ui.dialogueOpen)this.ui.hideDialogue();else if(!this.coast.interact()&&!this.interactVillager()&&!this.interactWildDragon()&&!this.tryIslandActivity())this.mountOrDismount();}
+      if(this.input.consume('e')){if(this.aurora)this.ui.toast('Use K para marcar o portal de retorno ou R para voltar à vila.');else if(this.ui.dialogueOpen)this.ui.hideDialogue();else if(!this.coast.interact()&&!this.interactVillager()&&!this.interactWildDragon()&&!this.tryIslandActivity())this.mountOrDismount();}
       if(this.coast.room){this.coast.visit(0);return;}
       if(!this.ui.dialogueOpen&&(this.input.consume('h')||
         (pulseChord&&(this.input.consume('t')||this.input.consume('f')))))this.castPulse();
@@ -1547,7 +1642,7 @@ export class Game {
       if(this.coast.boat)this.coast.sail(dt);
       else this.hero.update(dt,this.input,this.elapsed);
       // These actors, encounters and collectibles all live on the first map.
-      if(!this.inMountain){
+      if(!this.inMountain&&!this.aurora){
         this.coast.discover();
         this.missions.update(dt,this.elapsed,this.dragon,text=>this.ui.toast(text));
         if(!this.coast.boat){this.updateContracts();this.updateDiscoveries();}
@@ -1562,7 +1657,7 @@ export class Game {
       if(trainMsg)this.ui.toast(trainMsg,4);
       this.autoSaveTime+=dt;
       if(this.autoSaveTime>15){this.autoSaveTime=0;this.saveGame();}
-      if(!this.inMountain)this.enemies.update(dt,this.elapsed,this.dragon,(origin,direction)=>this.spawnProjectile(origin,direction,'enemy'));
+      if(!this.inMountain&&!this.aurora)this.enemies.update(dt,this.elapsed,this.dragon,(origin,direction)=>this.spawnProjectile(origin,direction,'enemy'));
       this.updateProjectiles(dt);
       this.updateExpedition(dt);
       if(this.mapTransition)return;

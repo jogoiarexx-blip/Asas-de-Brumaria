@@ -378,3 +378,8 @@ body.photo-mode .photo-exit:hover{opacity:1}
 @media(min-width:680px) and (max-height:560px) and (orientation:landscape){
   #hud #toast{top:44px;left:calc(50% + 22px);max-width:calc(100% - 510px);padding:5px 8px;font-size:10px;line-height:1.2}
 }
+
+#map-loading.to-aurora{--haze:#9374c1;background:radial-gradient(ellipse at 55% 80%,#287577,#151838 65%,#0a0d23)}
+#hud #aurora-route{pointer-events:auto;cursor:pointer;width:100%;margin-top:6px;padding:6px 3px;border:1px solid #cda4eb88;border-radius:6px;background:#2e204e;color:#f7ddff;font:900 10px/1.3 'Nunito Sans',sans-serif;letter-spacing:.055em}
+#hud #aurora-route:is(:hover,:focus-visible){background:#563c7f;border-color:#f5e0ff}
+@media(max-height:560px){#hud #aurora-route{padding:4px;margin-top:3px;font-size:9px}}
