@@ -1,3 +1,9 @@
+## CP45 — Natureza no campo de visão
+
+- Nuvens, aves marinhas, pólen, grama e flores passam por uma seleção individual antes do desenho. O filtro considera o balanço da vegetação e o movimento das asas.
+- A seleção preserva as cores e os limites de cada modo gráfico. Girar a câmera no modo foto atualiza a seleção sem mover os animais.
+- F3 mostra quantas instâncias desses cinco grupos foram selecionadas entre as disponíveis após o filtro de distância e qualidade.
+
 ## CP44 — Correntes de ar e rasantes
 
 - A câmera filtra as correntes de ar e os respingos das asas antes de preparar as matrizes para desenho. A sustentação do dragão continua independente da câmera.

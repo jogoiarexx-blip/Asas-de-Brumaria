@@ -335,6 +335,7 @@ export class Game {
       (wildlife?'\nPINHAL · '+wildlife.trees.count+'/'+wildlife.forest.total+' árvores · '+wildlife.occluded+' grupos atrás do relevo':'');
     const {ocean,occluded}=this.coastalView;
     document.getElementById('performance-panel').textContent+=
+      '\nNATUREZA · '+this.coastalView.nature.drawn+'/'+this.coastalView.nature.total+' instâncias'+
       '\nMAR · '+ocean.active+'/'+ocean.tiles.length+' setores'+(wildlife?'':' · VILA · '+occluded+' grupos ocultos');
     const maps=this.world.terrainTextures.budget;
     if(maps)document.getElementById('performance-panel').textContent+=
