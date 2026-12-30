@@ -1,3 +1,4 @@
+import {NatureView} from './NatureView.js';
 import {TerrainOcclusion} from './TerrainOcclusion.js';
 
 // The sea uses one PlaneGeometry rotated onto XZ. Pack complete tiles from
@@ -77,6 +78,7 @@ export function behindCabin(eye,box,wall){
 
 export class CoastalView {
   constructor(THREE,world,villagers){
+    this.nature=new NatureView(THREE);
     this.ocean=new OceanTiles(THREE,world.water);
     this.matrix=new THREE.Matrix4();
     this.frustum=new THREE.Frustum();
@@ -154,6 +156,7 @@ export class CoastalView {
       this.frustum.setFromProjectionMatrix(matrix.multiplyMatrices(projection,view));
       this.ocean.update(this.frustum);
     }
+    this.nature.begin(world,this.frustum);
     if(this.ocean.active===0)this.hide(world.water);
     const occlusion=!world.mountainRegion&&eye.y<=90&&Math.abs(eye.x)<=500&&Math.abs(eye.z)<=560;
     this.selectLamps(world.lampBatch,eye,world.refugeProps.visible&&!world.mountainRegion,occlusion);
@@ -183,6 +186,7 @@ export class CoastalView {
     }
   }
   end(){
+    this.nature.end();
     for(const obj of this.hidden)obj.visible=true;
     this.hidden.length=0;
   }
