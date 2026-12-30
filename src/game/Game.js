@@ -135,6 +135,7 @@ export class Game {
       if(camera===this.camera){
         this.coastalView.begin(camera,this.world,this.graphics.shadowsActive);
         this.effects.prepare(this.coastalView.frustum);
+        this.flightTrails.prepare(this.coastalView.frustum);
       }
     };
     this.scene.onAfterRender=()=>this.coastalView.end();
@@ -329,6 +330,7 @@ export class Game {
     const saved=this.camera.userData.flightBudget?.saved??0;
     document.getElementById('performance-panel').textContent+=
       '\nPARTÍCULAS · '+drawn+'/'+active+' em tela'+
+      '\nVOO · '+this.flightTrails.wind.count+' fitas de vento · '+this.flightTrails.spray.count+' respingos'+
       '\nLOD · '+saved.toLocaleString('pt-BR')+' triângulos poupados nos modelos'+
       (wildlife?'\nPINHAL · '+wildlife.trees.count+'/'+wildlife.forest.total+' árvores · '+wildlife.occluded+' grupos atrás do relevo':'');
     const {ocean,occluded}=this.coastalView;

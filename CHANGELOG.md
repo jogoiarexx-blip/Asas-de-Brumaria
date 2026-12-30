@@ -1,3 +1,9 @@
+## CP44 — Correntes de ar e rasantes
+
+- A câmera filtra as correntes de ar e os respingos das asas antes de preparar as matrizes para desenho. A sustentação do dragão continua independente da câmera.
+- No modo foto, girar a câmera mostra novamente os efeitos que voltam ao enquadramento sem avançar a simulação.
+- O painel F3 mostra quantas fitas de vento e quantos respingos foram enviados para desenho.
+
 ## CP43 — Sombras, lanternas e patrulhas
 
 - Os moradores com modelos simples desenham braços e pernas em um único lote por pessoa. Cada articulação mantém o movimento da caminhada, inclusive na sombra.

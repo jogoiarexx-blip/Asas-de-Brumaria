@@ -143,7 +143,7 @@ try{
     }
     let time=0;
     function advance(){
-      time+=1/30;d.update(1/30,commands,time);fx.update(1/30,time,d,'balanced');
+      time+=1/30;d.update(1/30,commands,time);fx.update(1/30,time,d,'balanced');fx.prepare();
     }
     place(430,97,-260);
     let peak=0,fastest=0;
