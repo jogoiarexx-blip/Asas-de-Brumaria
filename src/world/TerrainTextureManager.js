@@ -45,7 +45,15 @@ export function createTerrainLoader(){
     usesImageBitmap:true,
     async loadAsync(url){
       try{
-        const texture=new THREE.Texture(await bitmaps.loadAsync(url));
+        const owned=!THREE.Cache.enabled;
+        const bitmap=await bitmaps.loadAsync(url);
+        const texture=new THREE.Texture(bitmap);
+        // GPU disposal alone does not free a decoded ImageBitmap. Cached
+        // bitmaps may have other consumers and remain owned by Three.js.
+        if(owned)texture.addEventListener('dispose',function release(){
+          texture.removeEventListener('dispose',release);
+          bitmap.close();
+        });
         texture.flipY=false;texture.needsUpdate=true;
         return texture;
       }catch{return fallback.loadAsync(url);}
@@ -82,6 +90,7 @@ export class TerrainTextureManager {
     this.activeKinds=new Set();
     this.loading=new Map();       // URL -> shared resident GPU-ready texture
     this.queue=[];this.queued=new Map();this.busy=false;
+    this.suspended=false;this.inFlight=null;this.pendingWarm=null;
     this.tier=null;this.quality='balanced';this.serial=0;
     this.failed=new Set();this.lastSeen=new Map();this.retireTimers=new Map();
     this.focus=null;this.islands=[];this.ahead=null;
@@ -120,6 +129,7 @@ export class TerrainTextureManager {
   /** The following island receives only a 512px preview; never its expensive
    * 2048px PBR maps until it enters normal distance thresholds. */
   prefetchAhead(island=null){
+    if(this.suspended)return;
     const entry=island&&this.registrations.get(island.name);
     const next=entry?{id:island.name,kind:entry.kind}:null;
     if(this.ahead?.id===next?.id)return;
@@ -129,7 +139,7 @@ export class TerrainTextureManager {
   }
   _queueJob(kind,channel,tier,priority){
     const url=textureFile(kind,channel,tier);
-    if(this.loading.has(url)||this.failed.has(url))return;
+    if(this.inFlight===url||this.loading.has(url)||this.failed.has(url))return;
     const queued=this.queued.get(url);
     if(queued){queued.priority=Math.min(queued.priority,priority);return;}
     const job={kind,channel,tier,url,priority};
@@ -190,7 +200,7 @@ export class TerrainTextureManager {
         if(!this._desiredURLs().has(job.url)||this.loading.has(job.url)||this.failed.has(job.url))continue;
         let texture;
         try{
-          this.stats.requests++;
+          this.inFlight=job.url;this.stats.requests++;
           texture=await this.loader.loadAsync(job.url);
           texture.wrapS=texture.wrapT=THREE.RepeatWrapping;
           texture.colorSpace=job.channel==='diff'?THREE.SRGBColorSpace:THREE.NoColorSpace;
@@ -199,6 +209,7 @@ export class TerrainTextureManager {
           texture.minFilter=THREE.LinearMipmapLinearFilter;
           texture.magFilter=THREE.LinearFilter;
         }catch(error){
+          this.inFlight=null;
           if(!this.failed.has(job.url)){
             this.failed.add(job.url);
             console.warn('[Terrain CC0] Procedural fallback for missing '+job.url,error?.message??error);
@@ -206,10 +217,17 @@ export class TerrainTextureManager {
           continue;
         }
         if(!this._desiredURLs().has(job.url)){
-          texture.dispose();this.stats.discarded++;continue;
+          this.inFlight=null;texture.dispose();this.stats.discarded++;continue;
         }
         await new Promise(resolve=>{
+          const cancel=()=>{
+            if(this.pendingWarm!==cancel)return;
+            this.pendingWarm=null;this.inFlight=null;texture.dispose();this.stats.discarded++;resolve();
+          };
+          this.pendingWarm=cancel;
           const warm=deadline=>{
+            if(this.pendingWarm!==cancel)return;
+            if(!this._desiredURLs().has(job.url)){cancel();return;}
             if(deadline&&!deadline.didTimeout&&deadline.timeRemaining()<9){
               this.scheduleIdle(warm);return;
             }
@@ -217,10 +235,8 @@ export class TerrainTextureManager {
             if(this.uploadGap>0&&clock-this.lastUpload<this.uploadGap){
               setTimeout(()=>this.scheduleIdle(warm),this.uploadGap-(clock-this.lastUpload));return;
             }
+            this.pendingWarm=null;
             this.lastUpload=clock;
-            if(!this._desiredURLs().has(job.url)){
-              texture.dispose();this.stats.discarded++;resolve();return;
-            }
             try{
               this.renderer?.initTexture?.(texture);
               if(typeof this.renderer?.initTexture==='function')this.stats.uploads++;
@@ -237,7 +253,7 @@ export class TerrainTextureManager {
           this.scheduleIdle(warm);
         });
       }
-    }finally{this.busy=false;if(this.queue.length)this._pump();}
+    }finally{this.inFlight=null;this.busy=false;if(this.queue.length)this._pump();}
   }
   _pruneUnused(){
     const keep=new Set();
@@ -272,7 +288,39 @@ export class TerrainTextureManager {
     timer.unref?.();
     this.retireTimers.set(id,timer);
   }
+  suspendIslands(){
+    if(this.suspended)return;
+    this.suspended=true;
+    this.focus=this.ahead=this.budget=null;
+    this.levels.clear();this.activeKinds.clear();this.lastSeen.clear();
+    for(const timer of this.retireTimers.values())clearTimeout(timer);
+    this.retireTimers.clear();
+    this.queue.length=0;this.queued.clear();
+    if(!this.sharedPreviews.has(this.inFlight))this.pendingWarm?.();
+    // Reuse any resident 512px coast maps during the return journey.
+    // Detach all island materials before releasing shared GPU resources.
+    for(const {kind,material} of this.registrations.values()){
+      const low=this.loading.get(textureFile(kind,'diff','low'));
+      material.map=low??this.placeholder;
+      material.color.setScalar(low?1.65:1);
+      this._setNormal(material,this._normalFor());
+    }
+    this._pruneUnused();
+    for(const {kind} of this.sharedPreviews.values())this._queueJob(kind,'diff','low',0);
+    if(this.queue.length)this._pump();
+  }
+  resumeIslands(observer,islands){
+    this.suspended=false;
+    this.updateFocus(observer,islands);
+    for(const [id,{material}] of this.registrations){
+      if(this.levels.has(id))continue;
+      material.map=this.placeholder;material.color.setScalar(1);
+      this._setNormal(material,this._normalFor());
+    }
+    this.scheduleIdle(()=>this._pruneUnused());
+  }
   updateFocus(observer,islands=[]){
+    if(this.suspended)return;
     if(!observer||!Number.isFinite(observer.x)||!Number.isFinite(observer.z))return;
     this.focus={x:observer.x,z:observer.z};this.islands=islands;
     const current=prioritizeIslandLevels(observer,islands,this.quality,this.levels);
