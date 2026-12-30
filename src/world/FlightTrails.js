@@ -37,19 +37,27 @@ export class FlightTrails {
     this.next=0;this.clock=0;this.remaining=0;
     this.random=seededRandom(792);this.transform=new THREE.Object3D();
     this.point=new THREE.Vector3();
+    this.bounds=new THREE.Sphere();
+    this.origin=new THREE.Vector3();
+    this.ready=false;
   }
   clear(){
-    this.clock=this.remaining=this.next=0;
+    this.ready=false;this.hasSpray=false;this.clock=this.remaining=this.next=0;
     for(const slot of this.slots)slot.life=0;
     commit(this.spray,0);commit(this.wind,0);
   }
-  columns(time,position,economy){
+  columns(time,position,economy,frustum){
     const obj=this.transform;
     let used=0;
     for(const {x,z,top,r} of THERMALS){
       if((position.x>650)!==(x>650))continue;
       const distance=Math.hypot(x-position.x,z-position.z);
       if(distance>370)continue;
+      // Enclose the entire spiral, including the ribbon above its origin.
+      const bounds=this.bounds;
+      bounds.center.set(x,top/2,z);
+      bounds.radius=Math.hypot(r,top/2+1);
+      if(frustum&&!frustum.intersectsSphere(bounds))continue;
       const fade=Math.min(1,(370-distance)/80);
       const count=economy?8:14;
       for(let i=0;i<count;i++){
@@ -93,7 +101,8 @@ export class FlightTrails {
   }
   update(dt,time,dragon,tier){
     const economy=tier==='economy';
-    this.columns(time,dragon.group.position,economy);
+    this.ready=true;this.time=time;this.economy=economy;
+    this.origin.copy(dragon.group.position);
     if(dragon.riding&&dragon.airborne&&dragon.skim>0){
       this.clock-=dt;
       if(this.clock<=0){
@@ -101,22 +110,37 @@ export class FlightTrails {
         this.clock=Math.max(0,this.clock+(economy?1/17:1/30));
       }
     }else this.clock=0;
-    if(this.remaining<=0){commit(this.spray,0);return;}
+    this.hasSpray=this.remaining>0;
+    if(!this.hasSpray)return;
     this.remaining-=dt;
+    for(const q of this.slots){
+      if(q.life<=0)continue;
+      q.sampleAge=q.age;
+      q.age+=dt;
+      if(q.sampleAge>=q.life)q.life=0;
+    }
+  }
+  // A photo-mode camera can move while simulation time is frozen.
+  prepare(frustum){
+    if(!this.ready)return;
+    this.columns(this.time,this.origin,this.economy,frustum);
+    if(!this.hasSpray){commit(this.spray,0);return;}
     const obj=this.transform;
     let used=0;
     for(const q of this.slots){
       if(q.life<=0)continue;
-      const t=q.age,fade=1-t/q.life;
+      const t=q.sampleAge,fade=1-t/q.life;
       const y=q.foam?-.71:-.74+t*(q.vy-11*t);
-      if(fade<=0||y<-.89){q.life=0;continue;}
+      if(y<-.89)continue;
       obj.position.set(q.x+q.vx*t,y,q.z+q.vz*t);
       obj.rotation.set(0,q.yaw,0);
       const w=q.width*fade;
       if(q.foam)obj.scale.set(w*(2+5*t),.08*fade,q.length*fade);
       else obj.scale.set(w,w*1.35,w);
+      this.bounds.center.copy(obj.position);
+      this.bounds.radius=Math.max(obj.scale.x,obj.scale.y,obj.scale.z);
+      if(frustum&&!frustum.intersectsSphere(this.bounds))continue;
       obj.updateMatrix();this.spray.setMatrixAt(used++,obj.matrix);
-      q.age+=dt;
     }
     commit(this.spray,used);
   }

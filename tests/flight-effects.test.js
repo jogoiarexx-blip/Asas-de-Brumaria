@@ -95,6 +95,7 @@ test('rastro e corrente de ar limpam o estado do mapa anterior',()=>{
   Object.assign(trails.slots[0],{age:0,life:.5,foam:true,x:1,z:1,yaw:0,vx:0,vz:0,width:1,length:1});
   trails.remaining=.5;
   trails.update(.01,1,dragon,'balanced');
+  trails.prepare();
   assert.equal(trails.wind.visible,true);
   assert.equal(trails.spray.count,1);
   assert.deepEqual(trails.spray.instanceMatrix.updateRanges,[{start:0,count:16}]);
@@ -102,4 +103,48 @@ test('rastro e corrente de ar limpam o estado do mapa anterior',()=>{
   assert.equal(trails.remaining,0);
   assert.equal(trails.slots[0].life,0);
   assert.equal(trails.spray.visible||trails.wind.visible,false);
+});
+
+test('rasante mantém a simulação fora da câmera e permite girar a foto sem avançar o tempo',()=>{
+  const trails=new FlightTrails(new THREE.Scene());
+  const dragon={group:{position:new THREE.Vector3()},riding:false};
+  const drop=trails.slots[0];
+  Object.assign(drop,{age:0,life:.5,foam:true,x:0,z:10,yaw:0,vx:2,vz:0,width:.1,length:1});
+  trails.remaining=.5;
+  trails.update(.1,1,dragon,'balanced');
+  trails.prepare(view());
+  assert.equal(trails.spray.instanceMatrix.version,0);
+  trails.update(.1,1.1,dragon,'balanced');
+  trails.prepare(view(Math.PI));
+  assert.equal(trails.spray.count,1);
+  assert.ok(Math.abs(trails.spray.instanceMatrix.array[12]-.2)<.00001);
+  trails.prepare(view());
+  assert.equal(trails.spray.count,0);
+  assert.equal(drop.age,.2);
+  trails.update(.4,1.5,dragon,'balanced');
+  trails.update(.1,1.6,dragon,'balanced');
+  trails.prepare(view(Math.PI));
+  assert.equal(trails.spray.visible,false);
+});
+
+test('corrente das montanhas acompanha a câmera, a qualidade e a limpeza do portal',()=>{
+  const trails=new FlightTrails(new THREE.Scene());
+  const dragon={group:{position:new THREE.Vector3(871,40,187)},riding:false};
+  const camera=new THREE.PerspectiveCamera(70,1,1,300);
+  camera.position.copy(dragon.group.position);
+  function render(yaw){
+    camera.rotation.y=yaw;
+    camera.updateMatrixWorld();
+    trails.prepare(new THREE.Frustum().setFromProjectionMatrix(
+      new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)));
+    return trails.wind.count;
+  }
+  trails.update(.01,1,dragon,'balanced');
+  assert.equal(render(Math.PI),0);
+  assert.equal(trails.wind.instanceMatrix.version,0);
+  assert.equal(render(0),14);
+  trails.update(.01,2,dragon,'economy');
+  assert.equal(render(0),8);
+  trails.clear();
+  assert.equal(render(0),0);
 });
