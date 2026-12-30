@@ -9,8 +9,9 @@ export class MapLoading {
     this.screen.addEventListener('cancel',event=>event.preventDefault());
   }
   async open(mountains){
-    this.screen.classList.toggle('to-mountains',mountains);
-    this.title.textContent=mountains?'Montanhas da Sombra':'Arquipélago de Brumária';
+    this.screen.classList.toggle('to-mountains',mountains===true);
+    this.screen.classList.toggle('to-aurora',mountains==='aurora');
+    this.title.textContent=mountains==='aurora'?'Caldeira da Aurora':mountains?'Montanhas da Sombra':'Arquipélago de Brumária';
     this.step(1,mountains?'Abrindo a passagem…':'Retornando ao arquipélago…');
     this.screen.showModal();
     this.openedAt=performance.now();

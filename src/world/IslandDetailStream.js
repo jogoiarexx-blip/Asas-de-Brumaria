@@ -74,6 +74,18 @@ export class IslandDetailStream {
     this.trim();
     return completed;
   }
+  // Called under the loading screen. Keep shared assets and the lightweight
+  // base terrain, never the previous island's pending visual jobs.
+  leaveArchipelago(){
+    this.queue.length=0;this.wanted.clear();
+    for(const island of this.islands){
+      const done=this.resident.get(island.name);
+      if(!done)continue;
+      for(const phase of done)this.builders.dispose?.(island,phase);
+      this.stats.evicted++;
+    }
+    this.resident.clear();this.lastUsed.clear();
+  }
   /** Evict LRU only outside the visible area; never downgrade an active island. */
   trim(){
     while(this.resident.size>this.maxResident){

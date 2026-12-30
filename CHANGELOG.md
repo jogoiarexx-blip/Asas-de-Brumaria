@@ -1,3 +1,11 @@
+## CP48 — Caldeira da Aurora
+
+- Duas cadeias com 11 picos, pinheiros, neve e quatro quedas de água surgiram a noroeste e sudeste do Refúgio. O radar mostra os novos relevos.
+- Monte o dragão e pressione K ou toque em Rota da Aurora. Atravesse o aro violeta a noroeste, a 48 m de altura. Finalize o treino ou entregue o filhote antes de viajar.
+- Na Caldeira, explore 19 picos e voe a até 11 m de cada um dos três cristais. Cada santuário concede um ponto de treino na primeira visita. K alterna entre o próximo santuário e o portal ao sul. R volta à vila.
+- O jogo salva os santuários acesos. Ao reabrir a partida, você retorna ao lado do portal no arquipélago.
+- A tela de viagem aparece antes da importação do mapa. As ilhas liberam os lotes de vegetação, espuma e texturas grandes. A Caldeira é montada em quatro setores e libera os recursos locais na saída. A água, o céu e as texturas de rocha e cascata são compartilhados.
+
 ## CP47 — Memória e troca de mapas
 
 - Ao entrar nas montanhas, o jogo libera as texturas de terreno de 1K e 2K das ilhas antes de montar o novo cenário. Mantém as prévias de 512 px já disponíveis e a textura compartilhada das rochas.

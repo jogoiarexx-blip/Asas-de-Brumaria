@@ -1,3 +1,5 @@
+import {AURORA_GATE,AURORA_EXIT,SHRINES,RIDGES} from '../systems/AuroraRoute.js';
+const auroraPortal={point:AURORA_GATE,label:'AURORA',ink:'#efafff',hint:'Cruze o portal violeta entre os picos a noroeste, a 48 m de altura.'};
 import {RESCUE_HOVER_SECONDS} from '../systems/RescueRules.js';
 import {CUP,cupLock,medal,raceTime} from '../systems/TrainingConfig.js';
 import {THERMALS} from '../entities/FlightFlow.js';
@@ -43,6 +45,8 @@ export class UI {
     this.marker=document.getElementById('flight-marker');
     this.routeButton=document.getElementById('route-next');
     this.routeButton.addEventListener('click',()=>game.cycleMountainRoute());
+    this.auroraButton=document.getElementById('aurora-route');
+    this.auroraButton.addEventListener('click',()=>game.toggleAuroraRoute());
     this.trialButton=document.getElementById('cave-trial');
     this.trialButton.addEventListener('click',()=>game.toggleCaveTrial());
     this.cupRows=[];
@@ -237,7 +241,14 @@ export class UI {
       if(this.bondLabel)this.bondLabel.textContent=info.next===null?`ELO NV ${info.level} · MÁXIMO`:`ELO NV ${info.level} · ${Math.floor(info.xp-info.floor)}/${info.next-info.floor}`;
       if(this.bondBar)this.bondBar.style.width=Math.round(info.fraction*100)+'%';
     }
-    if(this.mapMountain!==game.inMountain){
+    const aurora=game.aurora,guideAurora=game.canVisitAurora&&game.toAurora;
+    this.auroraButton.classList.toggle('hidden',aurora?!aurora.found.includes(false):!game.canVisitAurora);
+    const auroraText=aurora?(aurora.leaving&&aurora.found.includes(false)?'K · SANTUÁRIOS':'K · MARCAR RETORNO'):guideAurora?'K · CANCELAR ROTA':'K · ROTA DA AURORA';
+    if(this.auroraButton.textContent!==auroraText)this.auroraButton.textContent=auroraText;
+    if(aurora&&this.mapMountain!=='aurora'){
+      this.mapMountain='aurora';
+      document.querySelector('.map-head span').textContent='CALDEIRA';
+    }else if(!aurora&&this.mapMountain!==game.inMountain){
       this.mapMountain=game.inMountain;
       document.querySelector('.map-head span').textContent=game.inMountain?'MONTANHAS':'MAPA DAS ILHAS';
     }
@@ -250,7 +261,19 @@ export class UI {
       const label=trial?'J · CANCELAR PROVA':'J · TRÊS GRUTAS'+(best?' · '+medal(CAVE_TRIAL,best):' · +4 PT');
       if(this.trialButton.textContent!==label)this.trialButton.textContent=label;
     }
-    if(trial){
+    if(aurora){
+      const done=aurora.found.filter(Boolean).length;
+      if(this.lastMountain!=='aurora'+done){
+        this.lastMountain='aurora'+done;
+        this.questIndex.textContent=done+'/3';
+        this.questTitle.textContent=done===3?'Aurora restaurada':'Caldeira da Aurora';
+        this.questDesc.textContent='Aproxime-se dos três cristais em voo. Cada santuário concede um ponto de treino na primeira visita.';
+        this.questProgress.replaceChildren();
+        for(const lit of aurora.found){
+          const dot=document.createElement('div');dot.className='quest-tick'+(lit?' done':'');this.questProgress.append(dot);
+        }
+      }
+    }else if(trial){
       const key='trial'+trial.completed;
       if(this.lastMountain!==key){
         this.lastMountain=key;
@@ -331,9 +354,9 @@ export class UI {
     const contractTarget=marker?.group.position??npcReturn?.root.position??null;
     const region=game.inMountain?game.mountain:null;
     const seekingPortal=game.canGuideToPortal&&game.routeToPortal;
-    const route=seekingPortal?portalRoute:region&&!trial?region.wildlife.routes.resolve(region,position):null;
+    const route=aurora?aurora.route:guideAurora?auroraPortal:seekingPortal?portalRoute:region&&!trial?region.wildlife.routes.resolve(region,position):null;
     const mountainTarget=route?.point;
-    this.routeButton.classList.toggle('hidden',!route&&!game.canGuideToPortal);
+    this.routeButton.classList.toggle('hidden',!!aurora||!!guideAurora||(!route&&!game.canGuideToPortal));
     const routeAction=region?'ROTA':seekingPortal?'MISSÃO':'PORTAL';
     if(this.routeAction!==routeAction){
       this.routeAction=routeAction;
@@ -342,7 +365,7 @@ export class UI {
     }
     // Optional local targets only take navigation priority while flying
     // near that frontier island, never during story expeditions or training.
-    const frontierTarget=!game.inMountain&&!game.training.active&&!contractTarget&&!seekingPortal
+    const frontierTarget=!aurora&&!guideAurora&&!game.inMountain&&!game.training.active&&!contractTarget&&!seekingPortal
       ?game.frontier.objective(position,missions.stage>=3):null;
     const finalPortal=!game.inMountain&&missions.stage>=7&&game.expedition.phase!=='complete'
       ?MOUNTAIN_PORTAL:null;
@@ -364,7 +387,7 @@ export class UI {
     if(frontierTarget)this.questGuide.textContent=frontierTarget.kind==='relic'
       ?`FRONTEIRA · ${frontierTarget.label} · ${frontierTarget.remaining} pendente(s) · atravesse em voo.`
       :`FRONTEIRA · ${frontierTarget.label} · pressione F para lançar fogo e use Q para esquivar.`;
-    const rescuing=!seekingPortal&&!game.inMountain&&missions.stage===5&&!game.training.active&&!contractTarget&&!frontierTarget;
+    const rescuing=!aurora&&!guideAurora&&!seekingPortal&&!game.inMountain&&missions.stage===5&&!game.training.active&&!contractTarget&&!frontierTarget;
     if(rescuing&&dragon.riding){
       const baby=missions.carriedIndex>=0?missions.hatchlings[missions.carriedIndex]:
         missions.hatchlings.find(b=>b.position===target);
@@ -378,7 +401,7 @@ export class UI {
     }
     const tip=document.getElementById('quest-hint');
     if(tip){
-      const islandHint=game.inMountain
+      const islandHint=aurora||guideAurora?route.hint:game.inMountain
         ?(trial||game.bossAttackState.warned||game.bossCounterTime>0?null:game.survey.hint)
         :rescuing||seekingPortal?null:atPort&&!game.training.active&&!contractTarget
         ?'Véu Azul ao norte · Conchas ao sul. Siga o veleiro azul para o sul.'
@@ -390,7 +413,7 @@ export class UI {
     const waypointType=trial?(trial.inside?'SAÍDA':target===trial.leg.approach?'ALINHAR':'ENTRADA'):route?route.label:game.training.active?'TREINO':contractTarget?'CONTRATO':frontierTarget?'FRONTEIRA':finalPortal?'PORTAL':'OBJETIVO';
     this.waypoint.textContent=bearing?`${bearing.symbol} ${waypointType} · ${bearing.distance} m · ${bearing.direction}`:
       missions.complete?'ARQUIPÉLAGO LIBERADO':missions.stage===6?'VOLTE À VILA · TECLA T':'ENCONTRE O PRÓXIMO OBJETIVO';
-    if((region||seekingPortal)&&target){
+    if((region||seekingPortal||aurora||guideAurora)&&target){
       const delta=Math.round(target.y-position.y);
       const climb=Math.abs(delta)<=3?'NO NÍVEL':(delta>0?'↑ ':'↓ ')+Math.abs(delta)+' m';
       const color=trial?(trial.inside?'#ffda79':trial.leg.pass.ink):route.ink;
@@ -402,7 +425,7 @@ export class UI {
       this.markerHeight=route?.combat?12:0;
     }else if(this.markerTarget)this.clearFlightMarker();
     const portal=document.getElementById('mountain-status');
-    portal.classList.toggle('hidden',!game.inMountain && !shouldShowMountainHint(position,missions.stage,false,game.expedition.phase==='complete'));
+    portal.classList.toggle('hidden',!!aurora||!game.inMountain && !shouldShowMountainHint(position,missions.stage,false,game.expedition.phase==='complete'));
 
     this.contractStatus.classList.toggle('hidden',!activeContract);
     if(activeContract)this.contractStatus.textContent=`${contract.title} · ${state.collected.filter(Boolean).length}/${contract.points.length}${state.status==='ready'?' · VOLTE AO NPC':contract.requiresFire?' · USE FOGO':''}`;
@@ -466,7 +489,30 @@ export class UI {
       if(this.pulseStatus)this.pulseStatus.textContent=boat?'A/D · VIRAR   W · ACELERAR':'WASD · ANDAR';
       if(tip){tip.textContent=room?room.spec.tip:'Atravesse as quedas de água do Véu Azul e das Conchas. E para voltar ao cais.';tip.classList.add('island-tip');}
     }
+    if(aurora){
+      this.interaction.classList.add('hidden');this.targetLock.classList.add('hidden');
+      this.contractStatus.classList.add('hidden');
+      this.expeditionStatus.textContent='CALDEIRA · '+aurora.found.filter(Boolean).length+'/3';
+      this.drawAurora(position,target,dragon.yaw,aurora);
+      return;
+    }
     this.drawMap(position,boat||room?null:target,boat?boat.pose.yaw+Math.PI:dragon.yaw,missions,game.enemies,game.villagers,game.contracts,game.discovery,game.wildDragons,game.mountain,game.expedition,game.frontier,world.harbor);
+  }
+  drawAurora(p,target,yaw,region){
+    const ctx=this.ctx,w=this.mini.width,h=this.mini.height;
+    const scale=Math.min(w,h)/870;
+    const x=u=>w/2+(u-1100)*scale,z=v=>h/2+(v-946)*scale;
+    ctx.save();ctx.fillStyle='#122940';ctx.fillRect(0,0,w,h);
+    function disc(u,v,r,color){
+      ctx.beginPath();ctx.arc(x(u),z(v),r,0,Math.PI*2);ctx.fillStyle=color;ctx.fill();
+    }
+    for(const [u,v,r] of region.peaks)disc(u,v,r*scale,'#63849a');
+    ctx.strokeStyle='#efdaac';ctx.setLineDash([3,4]);ctx.beginPath();
+    ctx.moveTo(x(p.x),z(p.z));ctx.lineTo(x(target.x),z(target.z));ctx.stroke();
+    for(const [i,point] of SHRINES.entries())disc(point.x,point.z,4,region.found[i]?'#ffc95c':'#56fbe8');
+    disc(AURORA_EXIT.x,AURORA_EXIT.z,5,'#ee92ff');
+    ctx.translate(x(p.x),z(p.z));ctx.rotate(-yaw);ctx.fillStyle='#fff';
+    ctx.beginPath();ctx.moveTo(0,-7);ctx.lineTo(-4,5);ctx.lineTo(4,5);ctx.fill();ctx.restore();
   }
   clearFlightMarker(){
     this.markerTarget=null;
@@ -614,7 +660,14 @@ export class UI {
         ctx.beginPath();ctx.arc(x,y,5,0,Math.PI*2);ctx.stroke();
       }
     }
-    if(target&&(mountain||target===MOUNTAIN_PORTAL)){
+    if(position.x<650){
+      for(const chain of RIDGES)for(const [x,z,r] of chain){
+        ctx.fillStyle='#657f86';ctx.beginPath();ctx.arc(mx(x),my(z),r*s,0,Math.PI*2);ctx.fill();
+      }
+      ctx.strokeStyle='#ec96ff';ctx.lineWidth=2;
+      ctx.beginPath();ctx.arc(mx(AURORA_GATE.x),my(AURORA_GATE.z),5,0,Math.PI*2);ctx.stroke();
+    }
+    if(target&&(mountain||target===MOUNTAIN_PORTAL||target===AURORA_GATE)){
       ctx.save();ctx.strokeStyle=this.waypoint.style.color||'#ffe3a0';
       ctx.setLineDash([4,4]);ctx.lineWidth=1.5;
       ctx.beginPath();ctx.moveTo(W/2,H/2);ctx.lineTo(mx(target.x),my(target.z));ctx.stroke();ctx.restore();
