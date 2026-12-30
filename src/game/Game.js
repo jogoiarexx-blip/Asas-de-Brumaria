@@ -362,7 +362,7 @@ export class Game {
     if(textures){
       const q=textures.stats;
       document.getElementById('performance-panel').textContent+=
-        `\nTEXTURAS CC0 · ${textures.loading.size} mapas ativos · ${textures.queue.length+(textures.busy?1:0)} em fila · ${q.requests} downloads · ${q.uploads} uploads ociosos · ${q.evictions} liberações`;
+        `\nTEXTURAS CC0 · ${textures.loading.size} mapas ativos · ${textures.queue.length+(textures.busy?1:0)} em fila · ${q.requests} downloads · ${q.uploads} uploads ociosos · ${q.evictions} liberações · ${q.discarded} descartes`;
     }
   }
   updateActorDetail(){
@@ -744,6 +744,7 @@ export class Game {
       this.clearProjectiles();
       this.effects.clear();this.flightTrails.clear();
       if(entering){
+        this.world.terrainTextures.suspendIslands();
         await this.buildMountain();
         this.placeAtPassage(true);
       }else{
@@ -754,6 +755,7 @@ export class Game {
         if(destination==='village')this.placeInVillage(respawn);
         else this.placeAtPassage(false);
         loading.step(3,'Preparando as ilhas…');
+        this.world.terrainTextures.resumeIslands(this.dragon.riding?this.dragon.group.position:this.hero.group.position,ISLANDS);
         await this.world.prepareStartingIsland(this.dragon.group.position);
       }
       loading.step(4,'Alinhando a câmera…');
@@ -779,6 +781,7 @@ export class Game {
         this.mountainRetry++;
         this.placeAtPassage(false);
         this.unloadMountain();
+        this.world.terrainTextures.resumeIslands(this.dragon.group.position,ISLANDS);
         this.dragon.speed=0;
       }
       this.ui.toast('Falha ao preparar o mapa. Você está em Brumária. Tente novamente pelo portal.',6);

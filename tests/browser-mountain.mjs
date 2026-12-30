@@ -129,6 +129,10 @@ try{
       throw Error('A luz não acompanhou a chegada às montanhas');
     if(!g.world.harbor.away||g.world.harbor.boats.some(b=>b.root.visible))throw Error('Porto ativo nas montanhas');
     if(!g.mountain||!g.world.mountainRegion)throw Error('Carregamento dinâmico não criou MountainRegion');
+    const terrain=g.world.terrainTextures;
+    if(!terrain.suspended||terrain.levels.size||terrain.retireTimers.size||
+       [...terrain.loading.keys()].some(url=>!url.endsWith('_low.webp')))
+      throw Error('Texturas de alta resolução das ilhas ficaram nas montanhas');
     const added=g.mountain.obstacles.length;
     if(added<3)throw Error('Região não tem colisões');
     if(!g.inMountain||!g.expedition.inRegion)throw Error('Portal não moveu para nova região');
@@ -421,6 +425,8 @@ try{
     if(!document.querySelector('#map-loading').open||returning!==g.updateExpedition(.05))throw Error('Retorno sem tela ou duplicado');
     await returning;
     if(g.ui.markerTarget||!g.ui.marker.classList.contains('hidden'))throw Error('Marcador ficou no arquipélago');
+    if(g.world.terrainTextures.suspended||!g.world.terrainTextures.focus)
+      throw Error('Fila das ilhas não retomou no retorno');
     if(g.world.harbor.away)throw Error('O porto não retomou as rotas');
     if(!g.islandSignals.visible||g.world.mountainRegion||document.querySelector('#map-loading').open)throw Error('Retorno incompleto');
     if(g.inMountain||g.expedition.phase!=='complete'||g.progression.points!==base+3)
@@ -443,6 +449,8 @@ try{
     await crossing();
     if(g.mapTransition||g.mountain||g.inMountain||g.dragon.group.position.x!==603||document.querySelector('#map-loading').open)
       throw Error('Transição travada após falha');
+    if(g.world.terrainTextures.suspended||!g.world.terrainTextures.focus)
+      throw Error('Falha de montagem não restaurou as texturas das ilhas');
     g.buildMountain=build;
     g.updateExpedition(.05);
     await crossing();

@@ -1,3 +1,9 @@
+## CP47 — Memória e troca de mapas
+
+- Ao entrar nas montanhas, o jogo libera as texturas de terreno de 1K e 2K das ilhas antes de montar o novo cenário. Mantém as prévias de 512 px já disponíveis e a textura compartilhada das rochas.
+- A fila evita repetir pedidos em andamento, cancela envios pendentes das ilhas e descarta imagens que terminam de carregar fora da região. A liberação da textura também fecha a imagem decodificada quando ela pertence exclusivamente ao carregador.
+- No retorno ou após uma falha de travessia, o jogo retoma o carregamento pela posição de chegada. F3 mostra os descartes antes do envio à GPU.
+
 ## CP46 — Visibilidade durante o voo
 
 - Com a câmera parada, o jogo reutiliza a seleção de nuvens, aves, pólen, grama e flores enquanto o lote permanece igual. Mudanças de posição, cor, quantidade ou projeção renovam a seleção.
