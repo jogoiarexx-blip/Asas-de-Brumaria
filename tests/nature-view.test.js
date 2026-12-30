@@ -73,3 +73,72 @@ test('troca de qualidade restaura a vegetação e ignora os lotes desativados',(
   assert.equal(mesh.visible,false);
   assert.equal(view.total,0);
 });
+
+function cameraFrustum(yaw){
+  const camera=new THREE.PerspectiveCamera(90,1,1,100);
+  camera.rotation.y=yaw;
+  camera.updateMatrixWorld();
+  return new THREE.Frustum().setFromProjectionMatrix(
+    new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+}
+
+test('câmera parada reaproveita o lote até mudar a pose, cor, qualidade ou enquadramento',()=>{
+  const {view,mesh}=setup();
+  const world={birdMesh:mesh,grassByIsland:new Map(),flowersByIsland:new Map()};
+  const front=cameraFrustum(0),back=cameraFrustum(Math.PI);
+  view.begin(world,front,1);
+  assert.equal(view.drawn,1);
+  const version=mesh.instanceMatrix.version;
+  view.begin(world,front,1);
+  assert.equal(view.reused,3);
+  assert.equal(mesh.instanceMatrix.version,version);
+  view.end();
+  mesh.setColorAt(1,new THREE.Color(.25,0,0));
+  mesh.instanceColor.needsUpdate=true;
+  view.begin(world,front,1);
+  assert.equal(view.reused,0);
+  assert.equal(mesh.instanceColor.array[0],.25);
+  view.end();
+  mesh.setMatrixAt(0,new THREE.Matrix4().makeTranslation(1,0,-15));
+  mesh.instanceMatrix.needsUpdate=true;
+  view.begin(world,front,1);
+  assert.equal(view.drawn,2);
+  view.end();
+  mesh.count=1;
+  view.begin(world,front,1);
+  assert.equal(view.drawn,1);
+  assert.equal(view.reused,0);
+  view.end();
+  mesh.visible=false;
+  view.begin(world,back,2);
+  mesh.visible=true;
+  view.begin(world,back,2);
+  assert.equal(view.drawn,0);
+  assert.equal(view.reused,0);
+  view.begin(world,back,2);
+  assert.equal(view.reused,1);
+  assert.equal(mesh.visible,false);
+  view.end();
+  assert.equal(mesh.visible,true);
+});
+
+test('a prioridade do último plano mantém a seleção do Three.js durante uma volta completa',()=>{
+  const {view,mesh}=setup();
+  let checks=0;
+  const reference=new THREE.Sphere(new THREE.Vector3(),1);
+  for(let i=0;i<=72;i++){
+    const frustum=cameraFrustum(i*Math.PI/36);
+    const expected=[10,-10,20].filter(z=>{
+      reference.center.z=z;
+      return frustum.intersectsSphere(reference);
+    });
+    for(const plane of frustum.planes){
+      const distance=plane.distanceToPoint.bind(plane);
+      plane.distanceToPoint=p=>{checks++;return distance(p);};
+    }
+    view.select(mesh,frustum,0);
+    assert.deepEqual(Array.from({length:mesh.count},(_,k)=>mesh.instanceMatrix.array[k*16+14]),expected);
+    view.end();
+  }
+  assert.ok(checks<73*3*6);
+});
